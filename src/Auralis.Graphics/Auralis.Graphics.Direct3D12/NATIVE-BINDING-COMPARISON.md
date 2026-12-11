@@ -76,8 +76,8 @@ The live PR was re-audited on **2026-12-11**. The recorded SHA is the source sna
 | Base | `master` |
 | Base commit | `b1232da50b635ad6ea120372a658e341a4da769d` |
 | Head branch | `feature/d3d12-01-backend-foundation` |
-| Audited source snapshot commit (before this metadata refresh) | `956707529c5287a19052fe080b4ef569559faa0f` |
-| Commits in PR at snapshot | 34 |
+| Audited source snapshot commit (before this metadata refresh) | `4a56a567b03a8135ca2f4692e0491d6d2a17c2a9` |
+| Commits in PR at snapshot | 36 |
 | Files changed by PR | 11 |
 
 The current PR diff was inspected as a whole, the changed-file list was enumerated, and the backend project, implementation sources, tests, workflow, solution registration and README were fetched from the live head branch. The commit endpoint for the PR was also reviewed to trace the binding decision.
@@ -481,12 +481,12 @@ All references below were consulted for this comparison on **2026-11-28**. Sourc
 ### Auralis source of truth
 
 - [PR #15 — audited pull request and current diff](https://github.com/AuralisEngine/Auralis/pull/15)
-- [PR #15 audited head commit](https://github.com/AuralisEngine/Auralis/commit/956707529c5287a19052fe080b4ef569559faa0f)
+- [PR #15 audited head commit](https://github.com/AuralisEngine/Auralis/commit/4a56a567b03a8135ca2f4692e0491d6d2a17c2a9)
 - [Umbrella issue #14 — D3D12 roadmap](https://github.com/AuralisEngine/Auralis/issues/14)
-- [Backend project file at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj)
-- [HRESULT implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Interop/D3D12NativeException.cs)
-- [Runtime availability implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs)
-- [Compile-time binding test at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/Tests/Auralis.Graphics.Direct3D12.Tests/SilkNetBindingIntegrationTests.cs)
+- [Backend project file at audited head](https://github.com/AuralisEngine/Auralis/blob/4a56a567b03a8135ca2f4692e0491d6d2a17c2a9/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj)
+- [HRESULT implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/4a56a567b03a8135ca2f4692e0491d6d2a17c2a9/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Interop/D3D12NativeException.cs)
+- [Runtime availability implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/4a56a567b03a8135ca2f4692e0491d6d2a17c2a9/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs)
+- [Compile-time binding test at audited head](https://github.com/AuralisEngine/Auralis/blob/4a56a567b03a8135ca2f4692e0491d6d2a17c2a9/Tests/Auralis.Graphics.Direct3D12.Tests/SilkNetBindingIntegrationTests.cs)
 
 ### Silk.NET 2.23.0 pinned package and source
 
