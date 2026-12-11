@@ -1,87 +1,107 @@
 # Auralis.Graphics.Direct3D12
 
-## Purpose and responsibility
+## Purpose and boundaries
 
-Auralis.Graphics.Direct3D12 is Auralis's Windows Direct3D 12 backend. It implements the low-level GPU-facing contracts defined by the backend-independent Auralis.Graphics assembly. This project owns the Direct3D 12 and DXGI bindings, native calls, unsafe interop boundaries, HRESULT diagnostics, and native object lifetime.
+This project implements the low-level Direct3D 12 backend for the backend-independent contracts in `Auralis.Graphics`. Native Windows, Direct3D 12, DXGI and Silk.NET types, as well as unsafe code, remain confined to this assembly. Common graphics contracts do not expose native or binding-specific types.
 
-This foundational task establishes dependencies, runtime-loader detection, native error conversion, tests, solution integration, and Windows CI. It does not yet create adapters, logical devices, GPU resources, queues, command lists, pipelines, swapchains, or rendering systems.
+The backend implements GPU-facing functionality only. It does not depend on `Auralis.Rendering`; render graphs, materials, renderer scheduling, frame orchestration and scene rendering belong to that higher-level project. Backend registration is explicit. Reflection-based discovery, assembly scanning and runtime-reflection resource registries are not used.
 
 ## Exclusive native binding
 
-The backend uses only these generated Silk.NET bindings:
+The exclusive Direct3D 12 and DXGI binding is **Silk.NET 2.23.0**:
 
-- [Silk.NET.Direct3D12 2.23.0](https://www.nuget.org/packages/Silk.NET.Direct3D12/2.23.0) for Direct3D 12.
-- [Silk.NET.DXGI 2.23.0](https://www.nuget.org/packages/Silk.NET.DXGI/2.23.0) for DXGI.
+- `Silk.NET.Direct3D12` version `2.23.0`
+- `Silk.NET.DXGI` version `2.23.0`
 
-## Native binding comparison
+Both direct package references are confined to `Auralis.Graphics.Direct3D12.csproj`. The current implementation does not use a second Direct3D 12 or DXGI binding. Do not mix bindings or introduce a second binding to fill perceived API gaps. When a required symbol is absent in the pinned package, inspect the generated source and package contents, document the exact missing declaration, and request an architectural decision.
 
-The complete source-level candidate comparison, version-pinned API inventory, COM ownership analysis, PR #15 source audit, and binding decision are documented in [Native Binding Comparison](NATIVE-BINDING-COMPARISON.md).
+The complete candidate analysis and the Silk.NET 2.23.0 source/API comparison are in [NATIVE-BINDING-COMPARISON.md](NATIVE-BINDING-COMPARISON.md).
 
+## Generated Silk.NET API surface
 
-Both package references are declared directly in Auralis.Graphics.Direct3D12.csproj. They are not referenced by the common graphics assembly or higher-level rendering project. No alternative Direct3D 12/DXGI binding is part of this backend. Do not combine bindings or replace missing generated entry points with handwritten COM/vtable or native API bindings. If a required symbol is unavailable in the pinned Silk.NET release, document the exact missing API and obtain an architectural decision before proceeding.
+The current adapter and logical-device implementation uses these generated entry points:
 
-Silk.NET 2.23.0 package metadata lists .NET Standard 2.0 and 2.1, .NET Core 3.1, and .NET 5.0 assets, and NuGet computes compatibility with .NET 10; the packages do not ship dedicated .NET 10 assets. The packages identify MIT licensing. The backend consumes the low-level generated namespaces Silk.NET.Direct3D12 and Silk.NET.DXGI. The dedicated test project includes compile-time references to the generated ID3D12Device and IDXGIFactory4 COM interface types so the intended low-level package API is checked during build without loading native libraries or creating COM objects. No broader performance or allocation guarantee is inferred from the package description; generated methods and any wrappers used by later tasks must be inspected before hot-path adoption.
+**DXGI**
+- `DXGI.CreateDXGIFactory1(Guid*, void**)`
+- `IDXGIFactory1.QueryInterface(Guid*, void**)`
+- `IDXGIFactory1.EnumAdapters1(uint, IDXGIAdapter1**)`
+- `IDXGIFactory4.EnumWarpAdapter(Guid*, void**)`
+- `IDXGIAdapter1.GetDesc1(AdapterDesc1*)`
 
-## Assembly boundaries
+**Direct3D 12**
+- `D3D12.CreateDevice(IUnknown*, D3DFeatureLevel, Guid*, void**)`
+- `D3D12.GetDebugInterface(Guid*, void**)`
+- `ID3D12Device.CheckFeatureSupport(Feature, void*, uint)`
+- `ID3D12Device.GetDeviceRemovedReason()`
+- `ID3D12Debug.EnableDebugLayer()`
+- `ID3D12Debug1.SetEnableGPUBasedValidation(Bool32)`
 
-- **Auralis.Graphics** is the authoritative backend-independent contract assembly. It must not depend on Silk.NET, Direct3D 12, DXGI, Win32 types, or native implementation classes.
-- **Auralis.Graphics.Direct3D12** owns Silk.NET references, native API interaction, unsafe code, HRESULT handling, and native Direct3D 12/DXGI object lifetime.
-- **Auralis.Rendering** owns higher-level rendering architecture such as render graphs, materials, renderer scheduling, frame orchestration, and scene rendering. This backend does not reference it.
-- Backend registration remains explicit and strongly typed. Runtime assembly scanning, reflection-based discovery, and reflection-based registries are not part of this architecture.
-- Shader compilation and shader reflection are outside this project. Applications provide compiled shader artifacts; later backend shader creation accepts DXIL and rejects incompatible formats.
+The generated `AdapterDesc1` provides the description, vendor/device IDs, dedicated video memory, LUID and adapter flags. The stable Auralis adapter ID derives from the full DXGI LUID rather than the display name or enumeration index.
 
-## Runtime availability probe
+## Adapter discovery
 
-Runtime/D3D12RuntimeAvailability checks whether the process is running on Windows and whether dxgi.dll and d3d12.dll can be loaded using the System32-only native library search flag. Successful temporary module handles are released deterministically.
+`D3D12GraphicsBackendProvider` implements `IGraphicsBackendProvider`. It creates a DXGI factory, enumerates `IDXGIAdapter1` objects, queries `IDXGIFactory4` when available and discovers WARP separately where supported. Software and remote DXGI flags map to software/virtual adapter classes. The backend does not guess whether an ordinary hardware adapter is integrated or discrete because `DXGI_ADAPTER_DESC1` does not provide that classification.
 
-The probe does not create a factory, enumerate adapters, create a device, open a window, or query feature levels. A successful result means only that both system libraries were loadable at probe time. Adapter discovery, driver/runtime feature checks, and logical-device feature negotiation belong to D3D12-02 and D3D12-03.
+Each candidate is checked for D3D12 feature-level 11.0 support using the native `D3D12.CreateDevice` support-test form with a null output pointer. Adapter enumeration therefore does not create or retain hidden logical devices. Optional Factory4/WARP support has a genuine fallback to ordinary Factory1 enumeration. Unexpected HRESULTs retain the failing operation and native code.
 
-The pure Evaluate decision function separates platform/library availability decisions from the host's native loader state and is tested without a GPU.
+The provider validates explicitly requested adapter IDs by reacquiring the exact LUID. Default adapter selection prefers local hardware over WARP/software adapters. Cancellation is checked during discovery and reacquisition, with all acquired COM references released on cancellation.
 
-## Native HRESULT diagnostics
+## Logical-device creation
 
-Silk.NET's generated native calls return HRESULT values as signed 32-bit integers where the native API declares HRESULT. Pass those values to D3D12HResult.ThrowIfFailed:
+Device creation reacquires the selected adapter, configures requested debug facilities before the first logical device, and creates a real `ID3D12Device`. The provider retains ownership of the device and API loader context until all capability checks complete. If device creation, capability negotiation, required-feature validation or managed wrapper construction fails, partial native state is released and loader contexts are disposed. Ownership transfers to `D3D12GraphicsDevice` only after successful initialization.
 
-- Negative values are failures.
-- Every non-negative value is a successful status, including S_FALSE.
-- D3D12NativeException preserves the operation name, signed HRESULT, unsigned bit pattern, and eight-digit hexadecimal representation.
-- The exception's HResult property and inner COMException preserve the original native HRESULT.
+## Native capability negotiation
 
-Do not discard HRESULTs, treat all non-zero values as failures, or replace native failure details with generic messages. Device-removal reason and operation-specific context must be captured by later device/queue call sites when those facilities exist.
+Capabilities are obtained from native queries rather than being inferred from the backend identity. The current query path covers:
 
-## Native lifetime and ownership
+- D3D12 feature levels 11.0 through 12.2.
+- Shader model 6.0 with a 5.1 fallback.
+- Root-signature version 1.2 with a 1.0 fallback.
+- D3D12 Options2/3/5/6/7, including resource-binding, tiled-resource, conservative-rasterization, ray-tracing, VRS and mesh-shader tiers.
+- GPU virtual-address width.
+- Direct, compute and copy command-list queue support.
+- Per-format usage support and multisample quality levels.
 
-This task creates no COM objects. Later implementation must nevertheless follow these rules from its first native object:
+Queue feature bits are emitted only when the corresponding native command-queue query reports support. Descriptor-indexing mapping is conservative: tier 2+ enables only the variable descriptor-count behavior represented by the common contract; partially-bound and update-after-bind capabilities are not claimed.
 
-- Every owned COM reference has one clearly defined release responsibility.
-- Borrowed native pointers are never released as though they were owned.
-- AddRef/Release transfers are explicit and documented.
-- Disposal is deterministic and idempotent; no finalizers are introduced.
-- Native objects referenced by submitted GPU work are retained until the relevant queue completion point has passed.
-- Device loss and teardown must not turn uncertain GPU completion into premature native destruction.
+Multisample queries test only the valid power-of-two sample counts **1, 2, 4, 8, 16 and 32**. The D3D12 API constant `D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT` is 32; greater counts are invalid and are never passed to `CheckFeatureSupport`. A sample count is advertised only when its native query succeeds and reports a non-zero quality-level count. A successful response with zero quality levels means that particular format/sample-count pair is unsupported. `E_INVALIDARG` and `DXGI_ERROR_UNSUPPORTED` are treated as unsupported only for this optional per-format query. `E_FAIL` and all other unexpected failures preserve the operation and HRESULT diagnostic; they are not globally swallowed.
 
-The common GraphicsDeviceObject disposal conventions are the lifecycle baseline for future graphics-owned wrappers.
+The concrete device exposes caller-requested, queried-supported and enabled feature bits separately. For the D3D12 features currently represented, there is no separate per-device enable step after device creation, so the enabled set equals the positively queried supported set. Unsupported required features, queues or descriptor-indexing semantics raise their corresponding common graphics exceptions before the device is returned. API-guaranteed limits are mapped from the D3D12 contract; the GPU-VA-dependent limit uses the native queried width.
 
-## Performance principles
+## Debug facilities
 
-Correctness and synchronization take priority over micro-optimization. Future hot paths should avoid unnecessary managed allocations, LINQ, boxing, transient collections, and hidden wrapper allocations. Prefer spans, caller-owned memory, reusable storage, and explicit ownership where these improve measured behavior without weakening safety. Do not assume a generated binding call or wrapper is allocation-free; inspect its implementation and measure before making performance claims.
+A process-wide lock serializes debug configuration and creation of the first logical device. The debug layer and GPU-based validation are initialized before device creation when requested. Debug interface references are released exactly once. If a requested debug facility is unavailable, creation fails with operation-specific HRESULT diagnostics rather than silently ignoring the request. Debug configuration cannot be changed after the first logical device has been created.
 
-## Tests and Windows CI
+## Device health
 
-The hardware-independent test project is Tests/Auralis.Graphics.Direct3D12.Tests. It covers HRESULT interpretation/diagnostics, pure runtime availability decisions, current-host probe consistency, and compile-time access to the pinned generated Silk.NET binding types. These tests do not create a Direct3D 12 device and do not prove GPU execution.
+`D3D12GraphicsDevice` implements `IGraphicsDeviceHealth` with operational, lost and disposed states. Health polling calls `ID3D12Device.GetDeviceRemovedReason()`, records the HRESULT, and raises status-change notifications. The lifecycle lock protects native calls from concurrent disposal. Disposal clears the stored pointer, releases the native device exactly once, disposes its Silk.NET API loader context and is idempotent. Detection is polling-based; automatic device recovery is not implemented.
 
-.github/workflows/d3d12-validation.yml runs on Windows with the .NET 10 SDK. It restores the solution, builds the backend and both graphics test projects in Release, then runs the dedicated backend tests and all common graphics contract tests. Native adapter/device/command/presentation integration tests will be added in the tasks that implement those operations.
+## COM ownership and lifetime
 
-## Implementation roadmap
+Silk.NET 2.23.0's `ComPtr<T>.Dispose()` calls `Release()` but does not clear its stored handle. Shallow value-type assignment also does not perform `AddRef()`. It is therefore not treated as an automatically safe owning wrapper.
 
-The remaining ordered backend work is tracked in [umbrella issue #14](https://github.com/AuralisEngine/Auralis/issues/14):
+Auralis uses explicit raw COM pointers and controlled ownership:
+- Every acquired factory, adapter, debug interface and logical-device reference has one defined release path.
+- Failed native calls that leave a non-null output pointer still release that pointer.
+- The adapter lease is a reference type that owns one adapter reference and retains the DXGI loader context until release.
+- The provider owns partial device initialization and transfers the device pointer and D3D12 loader context only after successful construction.
+- Health queries and disposal synchronize so a native call cannot race pointer release.
+- No finalizers or `SafeHandle` shortcuts are introduced.
 
-- **D3D12-02 / D3D12-03:** DXGI adapter/provider implementation, native device creation, feature negotiation, capabilities, and health.
-- **D3D12-04 / D3D12-05:** queues, command allocators/lists, fences, cross-queue synchronization, and deferred destruction.
-- **D3D12-06 / D3D12-07 / D3D12-08:** GPU resources, explicit heap placement/memory allocation, and resource-state/barrier translation.
-- **D3D12-09 / D3D12-10 / D3D12-11:** descriptors, root signatures, graphics/compute pipelines, command recording, and dynamic rendering.
-- **D3D12-12:** Windows presentation targets and DXGI swapchains.
-- **D3D12-13 through D3D12-17:** queries/diagnostics, ray tracing, tiled resources, variable-rate shading, device groups, and multiview where semantics and hardware support permit.
-- **D3D12-18:** integration hardening, CI expansion, feature/limitation documentation, and hardware validation evidence.
+Native objects referenced by submitted GPU work must ultimately be retained until the relevant queue completion point. Queue submission, deferred destruction and the associated lifetime guarantees are part of the later synchronization/resource roadmap.
 
-Each task has its own independently reviewable PR. This foundational PR deliberately does not implement those later systems.
+## Shader and rendering boundaries
+
+The backend accepts compiled DXIL artifacts and rejects incompatible shader formats. It does not integrate a shader compiler or DXC. It does not implement render graphs, materials, renderer scheduling, scene rendering or reflection-based discovery.
+
+## Dependency and CI audit
+
+The Windows workflow restores the solution and checks the backend's direct references, all restored dependency graphs, and source/project files. It requires the two direct Silk.NET 2.23.0 packages only in the Direct3D 12 backend project and rejects other native D3D12/DXGI binding dependencies. The build/test gates cover the backend project, dedicated backend test project and common graphics test project. A full-solution Release build/test diagnostic also runs separately so unrelated repository-wide blockers remain visible.
+
+## Testing
+
+The dedicated test project is `Tests/Auralis.Graphics.Direct3D12.Tests`. Managed tests cover stable LUID IDs, adapter classification, capability mapping, format mapping, query HRESULT policy and runtime status. Windows integration tests exercise adapter enumeration, actual logical-device creation, capability negotiation, health and deterministic disposal, and required-unsupported-feature handling. WARP coverage runs only when the software adapter is available and validates software-device execution, not advanced physical-GPU capabilities. Physical GPU validation must be reported separately from managed tests and WARP validation.
+
+## Remaining roadmap
+
+D3D12-04 through D3D12-18 remain separate tasks. They include queues/command lists, fences and synchronization, core resources and GPU memory, resource barriers/state tracking, descriptors and binding, pipelines/commands, presentation, expanded diagnostics, ray-tracing resources, tiled-resource residency, variable-rate shading, device groups and final integration/hardware validation. No such later roadmap implementation is included in these PRs.

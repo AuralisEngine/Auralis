@@ -14,9 +14,11 @@ namespace Auralis.Graphics.Direct3D12.Devices;
 [SupportedOSPlatform("windows10.0.10240")]
 internal static unsafe class D3D12DeviceCapabilityQuery
 {
-    private const int EFail = unchecked((int)0x80004005);
     private const int EInvalidArg = unchecked((int)0x80070057);
     private const int DxgiErrorUnsupported = unchecked((int)0x887A0004);
+
+    // D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT from the Direct3D 12 API headers.
+    internal const uint MaxMultisampleSampleCount = 32;
 
     private static readonly GraphicsFormat[] MappableFormats =
     [
@@ -184,7 +186,8 @@ internal static unsafe class D3D12DeviceCapabilityQuery
     private static GraphicsSampleCountFlags QuerySampleCounts(ID3D12Device* device, Format format)
     {
         uint supported = 0;
-        ReadOnlySpan<uint> candidates = [1, 2, 4, 8, 16, 32, 64];
+        // Values above D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT are invalid and must never be queried.
+        ReadOnlySpan<uint> candidates = [1, 2, 4, 8, 16, MaxMultisampleSampleCount];
         foreach (uint sampleCount in candidates)
         {
             FeatureDataMultisampleQualityLevels data = new()
@@ -198,7 +201,8 @@ internal static unsafe class D3D12DeviceCapabilityQuery
                 (uint)sizeof(FeatureDataMultisampleQualityLevels));
             if (result < 0)
             {
-                // E_FAIL is treated as unsupported only for this optional per-format/sample query.
+                // Only known unsupported-query results are treated as absence. E_FAIL and other
+                // unexpected native failures retain their HRESULT and operation diagnostics.
                 if (IsOptionalSampleCountQueryUnsupported(result))
                     continue;
                 D3D12HResult.ThrowIfFailed(result,
@@ -211,7 +215,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
     }
 
     internal static bool IsOptionalSampleCountQueryUnsupported(int hresult) =>
-        hresult == EInvalidArg || hresult == EFail || hresult == DxgiErrorUnsupported;
+        hresult == EInvalidArg || hresult == DxgiErrorUnsupported;
 
     private static void QueryRequired<T>(ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
         where T : unmanaged
