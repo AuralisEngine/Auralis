@@ -52,7 +52,7 @@ public sealed unsafe class D3D12GraphicsBackendProvider : IGraphicsBackendProvid
             lease = D3D12AdapterEnumerator.AcquireAdapter(selected.Id, api, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            device = D3D12DebugLayer.CreateDevice(api, (IUnknown*)lease.Adapter, options.DebugOptions);
+            device = lease.CreateDevice(api, options.DebugOptions);
             cancellationToken.ThrowIfCancellationRequested();
             D3D12FeatureSnapshot features = D3D12DeviceCapabilityQuery.QueryFeatures(device);
             GraphicsDeviceCapabilities capabilities = D3D12DeviceCapabilityQuery.QueryCapabilities(device, features);

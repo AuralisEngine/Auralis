@@ -112,10 +112,22 @@ public sealed class D3D12CapabilityMapperTests
     }
 
     [Fact]
-    public void BufferSizeLimitUsesGpuVirtualAddressWidthWithoutOverflow()
+    public void BufferSizeLimitUsesTheMoreRestrictiveGpuVirtualAddressWidth()
+    {
+        GraphicsDeviceLimits perProcessLimited = D3D12CapabilityMapper.CreateLimits(
+            CreateSnapshot(maxGpuVirtualAddressBits: 48, maxGpuVirtualAddressBitsPerProcess: 40));
+        GraphicsDeviceLimits perResourceLimited = D3D12CapabilityMapper.CreateLimits(
+            CreateSnapshot(maxGpuVirtualAddressBits: 40, maxGpuVirtualAddressBitsPerProcess: 48));
+
+        Assert.Equal(1UL << 40, perProcessLimited.MaxBufferSizeInBytes);
+        Assert.Equal(1UL << 40, perResourceLimited.MaxBufferSizeInBytes);
+    }
+
+    [Fact]
+    public void UnknownPerProcessAddressWidthDoesNotDiscardKnownPerResourceLimit()
     {
         GraphicsDeviceLimits limits = D3D12CapabilityMapper.CreateLimits(
-            CreateSnapshot(maxGpuVirtualAddressBits: 48));
+            CreateSnapshot(maxGpuVirtualAddressBits: 48, maxGpuVirtualAddressBitsPerProcess: 0));
 
         Assert.Equal(1UL << 48, limits.MaxBufferSizeInBytes);
     }
@@ -142,6 +154,7 @@ public sealed class D3D12CapabilityMapperTests
         bool logicOperations = false,
         bool depthBoundsTest = false,
         uint maxGpuVirtualAddressBits = 48,
+        uint maxGpuVirtualAddressBitsPerProcess = 48,
         GraphicsQueueCapabilities queueCapabilities =
             GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present) =>
         new(
@@ -156,7 +169,8 @@ public sealed class D3D12CapabilityMapperTests
             DepthBoundsTest: depthBoundsTest,
             CopyQueueTimestampQueries: true,
             MaxGpuVirtualAddressBitsPerResource: maxGpuVirtualAddressBits,
+            MaxGpuVirtualAddressBitsPerProcess: maxGpuVirtualAddressBitsPerProcess,
             MaxShaderModel: 0x60,
-            RootSignatureVersion: 0x10,
+            RootSignatureVersion: 0x1,
             QueueCapabilities: queueCapabilities);
 }

@@ -16,6 +16,7 @@ internal readonly record struct D3D12FeatureSnapshot(
     bool DepthBoundsTest,
     bool CopyQueueTimestampQueries,
     uint MaxGpuVirtualAddressBitsPerResource,
+    uint MaxGpuVirtualAddressBitsPerProcess,
     uint MaxShaderModel,
     uint RootSignatureVersion,
     GraphicsQueueCapabilities QueueCapabilities)
@@ -104,11 +105,29 @@ internal static class D3D12CapabilityMapper
             ZeroVariableDescriptorCount: false);
     }
 
+    /// <summary>
+    /// Returns the conservative address-width limit for ordinary resources. A resource's virtual
+    /// address is constrained by both the per-resource and per-process native limits. If either
+    /// query value is unreported or invalid, only the known per-resource limit is used.
+    /// </summary>
+    internal static uint GetEffectiveGpuVirtualAddressBits(uint perResourceBits, uint perProcessBits)
+    {
+        if (perResourceBits is 0 or >= 64)
+            return 0;
+
+        return perProcessBits is > 0 and < 64
+            ? Math.Min(perResourceBits, perProcessBits)
+            : perResourceBits;
+    }
+
     public static GraphicsDeviceLimits CreateLimits(in D3D12FeatureSnapshot snapshot)
     {
-        ulong maxBufferSize = snapshot.MaxGpuVirtualAddressBitsPerResource is > 0 and < 64
-            ? 1UL << (int)snapshot.MaxGpuVirtualAddressBitsPerResource
-            : 0;
+        uint effectiveGpuVirtualAddressBits = GetEffectiveGpuVirtualAddressBits(
+            snapshot.MaxGpuVirtualAddressBitsPerResource,
+            snapshot.MaxGpuVirtualAddressBitsPerProcess);
+        ulong maxBufferSize = effectiveGpuVirtualAddressBits == 0
+            ? 0
+            : 1UL << (int)effectiveGpuVirtualAddressBits;
 
         return new GraphicsDeviceLimits(
             MaxBufferSizeInBytes: maxBufferSize,

@@ -80,6 +80,36 @@ internal static class D3D12FormatMapper
         return dxgiFormat != Format.FormatUnknown;
     }
 
+    /// <summary>
+    /// Checks the format restrictions imposed by the reported DXR tier for triangle-geometry
+    /// vertex buffers. The common RGB/RG/RGBA format distinctions are not interchangeable.
+    /// </summary>
+    internal static bool SupportsAccelerationStructureVertex(GraphicsFormat format, uint rayTracingTier)
+    {
+        if (rayTracingTier < 0xA) // D3D12_RAYTRACING_TIER_1_0
+            return false;
+
+        bool tier10Format = format is
+            GraphicsFormat.RG32Float or
+            GraphicsFormat.RGB32Float or
+            GraphicsFormat.RG16Float or
+            GraphicsFormat.RGBA16Float or
+            GraphicsFormat.RG16SNorm or
+            GraphicsFormat.RGBA16SNorm;
+        if (tier10Format)
+            return true;
+
+        // Tier 1.1 adds the UNORM and 8-bit normalized formats to the tier 1.0 list.
+        return rayTracingTier >= 0xB && format is
+            GraphicsFormat.RGBA16UNorm or
+            GraphicsFormat.RG16UNorm or
+            GraphicsFormat.R10G10B10A2UNorm or
+            GraphicsFormat.RGBA8UNorm or
+            GraphicsFormat.RG8UNorm or
+            GraphicsFormat.RGBA8SNorm or
+            GraphicsFormat.RG8SNorm;
+    }
+
     public static GraphicsFormatSupport MapSupport(
         GraphicsFormat format,
         FormatSupport1 support1,

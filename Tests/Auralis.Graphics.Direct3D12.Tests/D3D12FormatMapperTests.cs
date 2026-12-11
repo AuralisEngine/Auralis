@@ -84,6 +84,29 @@ public sealed class D3D12FormatMapperTests
         Assert.True(support.HasFlag(GraphicsFormatSupport.AccelerationStructureVertex));
     }
 
+    [Theory]
+    [InlineData(GraphicsFormat.RG32Float, 0xA, true)]
+    [InlineData(GraphicsFormat.RGB32Float, 0xA, true)]
+    [InlineData(GraphicsFormat.RG16Float, 0xA, true)]
+    [InlineData(GraphicsFormat.RGBA16Float, 0xA, true)]
+    [InlineData(GraphicsFormat.RG16SNorm, 0xA, true)]
+    [InlineData(GraphicsFormat.RGBA16SNorm, 0xA, true)]
+    [InlineData(GraphicsFormat.RGBA8UNorm, 0xA, false)]
+    [InlineData(GraphicsFormat.RG8SNorm, 0xA, false)]
+    [InlineData(GraphicsFormat.RGBA8UNorm, 0xB, true)]
+    [InlineData(GraphicsFormat.RG16UNorm, 0xB, true)]
+    [InlineData(GraphicsFormat.R10G10B10A2UNorm, 0xB, true)]
+    [InlineData(GraphicsFormat.RG8SNorm, 0xC, true)]
+    [InlineData(GraphicsFormat.RGBA8UNorm, 0x0, false)]
+    [InlineData(GraphicsFormat.RGBA8UNorm, 0x9, false)]
+    public void AccelerationStructureVertexFormatsFollowRayTracingTierRestrictions(
+        GraphicsFormat format,
+        uint tier,
+        bool expected)
+    {
+        Assert.Equal(expected, D3D12FormatMapper.SupportsAccelerationStructureVertex(format, tier));
+    }
+
     [Fact]
     public void SampleCountBitsMapToCommonFlagsWithoutInventingCounts()
     {

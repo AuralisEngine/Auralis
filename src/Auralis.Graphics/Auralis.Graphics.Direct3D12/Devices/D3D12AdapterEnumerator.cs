@@ -371,8 +371,9 @@ internal static unsafe class D3D12AdapterEnumerator
 /// </summary>
 internal sealed unsafe class D3D12AdapterLease : IDisposable
 {
+    private readonly object _gate = new();
     private DXGIApi? _dxgi;
-    private nint _adapterHandle;
+    private IDXGIAdapter1* _adapter;
 
     internal D3D12AdapterLease(DXGIApi dxgi, IDXGIAdapter1* adapter)
     {
@@ -380,28 +381,45 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
         if (adapter == null)
             throw new ArgumentNullException(nameof(adapter));
         _dxgi = dxgi;
-        _adapterHandle = (nint)adapter;
+        _adapter = adapter;
     }
 
-    public IDXGIAdapter1* Adapter
+    /// <summary>
+    /// Performs device creation while holding the lease gate, so disposal cannot release the adapter
+    /// between checking the pointer and the native call that consumes it.
+    /// </summary>
+    internal ID3D12Device* CreateDevice(D3D12Api d3d12, GraphicsDebugOptions options)
     {
-        get
+        ArgumentNullException.ThrowIfNull(d3d12);
+        lock (_gate)
         {
-            nint handle = Volatile.Read(ref _adapterHandle);
-            if (handle == 0)
+            if (_adapter == null)
                 throw new ObjectDisposedException(nameof(D3D12AdapterLease));
 
-            return (IDXGIAdapter1*)handle;
+            return D3D12DebugLayer.CreateDevice(d3d12, (IUnknown*)_adapter, options);
         }
     }
 
     public void Dispose()
     {
-        nint handle = Interlocked.Exchange(ref _adapterHandle, 0);
-        if (handle != 0)
-            ((IUnknown*)handle)->Release();
+        IDXGIAdapter1* adapter;
+        DXGIApi? dxgi;
+        lock (_gate)
+        {
+            adapter = _adapter;
+            _adapter = null;
+            dxgi = _dxgi;
+            _dxgi = null;
+        }
 
-        DXGIApi? dxgi = Interlocked.Exchange(ref _dxgi, null);
-        dxgi?.Dispose();
+        try
+        {
+            if (adapter != null)
+                ((IUnknown*)adapter)->Release();
+        }
+        finally
+        {
+            dxgi?.Dispose();
+        }
     }
 }

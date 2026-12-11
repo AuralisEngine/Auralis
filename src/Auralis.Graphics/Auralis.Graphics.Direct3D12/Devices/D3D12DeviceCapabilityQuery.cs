@@ -90,25 +90,28 @@ internal static unsafe class D3D12DeviceCapabilityQuery
                 "ID3D12Device::CheckFeatureSupport(FEATURE_LEVELS)"))
             highestFeatureLevel = (uint)featureLevels.MaxSupportedFeatureLevel;
 
-        FeatureDataShaderModel shaderModel = new() { HighestShaderModel = D3DShaderModel.ShaderModel60 };
-        if (!TryQuery(device, D3D12Feature.ShaderModel, ref shaderModel,
-                "ID3D12Device::CheckFeatureSupport(SHADER_MODEL 6_0)"))
-        {
-            shaderModel = new FeatureDataShaderModel { HighestShaderModel = D3DShaderModel.ShaderModel51 };
-            if (!TryQuery(device, D3D12Feature.ShaderModel, ref shaderModel,
-                    "ID3D12Device::CheckFeatureSupport(SHADER_MODEL 5_1)"))
-                shaderModel.HighestShaderModel = D3DShaderModel.ShaderModelNone;
-        }
+        nint deviceHandle = (nint)device;
+        D3DShaderModel highestShaderModel = SelectHighestSupportedVersion(
+            ShaderModelQueryOrder,
+            candidate =>
+            {
+                FeatureDataShaderModel data = new() { HighestShaderModel = candidate };
+                bool supported = TryQuery((ID3D12Device*)deviceHandle, D3D12Feature.ShaderModel, ref data,
+                    $"ID3D12Device::CheckFeatureSupport(SHADER_MODEL {candidate})");
+                return (supported, data.HighestShaderModel);
+            },
+            D3DShaderModel.ShaderModelNone);
 
-        FeatureDataRootSignature rootSignature = new() { HighestVersion = D3DRootSignatureVersion.Version12 };
-        if (!TryQuery(device, D3D12Feature.RootSignature, ref rootSignature,
-                "ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE 1_2)"))
-        {
-            rootSignature = new FeatureDataRootSignature { HighestVersion = D3DRootSignatureVersion.Version10 };
-            if (!TryQuery(device, D3D12Feature.RootSignature, ref rootSignature,
-                    "ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE 1_0)"))
-                rootSignature.HighestVersion = (D3DRootSignatureVersion)0;
-        }
+        D3DRootSignatureVersion highestRootSignature = SelectHighestSupportedVersion(
+            RootSignatureQueryOrder,
+            candidate =>
+            {
+                FeatureDataRootSignature data = new() { HighestVersion = candidate };
+                bool supported = TryQuery((ID3D12Device*)deviceHandle, D3D12Feature.RootSignature, ref data,
+                    $"ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE {candidate})");
+                return (supported, data.HighestVersion);
+            },
+            (D3DRootSignatureVersion)0);
 
         GraphicsQueueCapabilities queues = QueryQueueCapabilities(device);
         return new D3D12FeatureSnapshot(
@@ -123,8 +126,9 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             hasOptions2 && options2.DepthBoundsTestSupported,
             hasOptions3 && options3.CopyQueueTimestampQueriesSupported,
             hasVirtualAddress ? virtualAddress.MaxGPUVirtualAddressBitsPerResource : 0,
-            (uint)shaderModel.HighestShaderModel,
-            (uint)rootSignature.HighestVersion,
+            hasVirtualAddress ? virtualAddress.MaxGPUVirtualAddressBitsPerProcess : 0,
+            (uint)highestShaderModel,
+            (uint)highestRootSignature,
             queues);
     }
 
@@ -147,11 +151,15 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             if (data.Support1 == FormatSupport1.None && data.Support2 == FormatSupport2.None)
                 continue;
 
-            bool asVertex = features.RayTracingTier != 0 && format == GraphicsFormat.RGB32Float;
+            bool asVertex =
+                (data.Support1 & FormatSupport1.IAVertexBuffer) != 0 &&
+                D3D12FormatMapper.SupportsAccelerationStructureVertex(format, features.RayTracingTier);
             GraphicsFormatSupport support = D3D12FormatMapper.MapSupport(
                 format, data.Support1, data.Support2, asVertex);
             GraphicsSampleCountFlags samples = QuerySampleCounts(device, dxgiFormat);
-            if (samples != GraphicsSampleCountFlags.None && support != GraphicsFormatSupport.None)
+            // Preserve independently verified buffer/vertex/storage support even when the optional
+            // multisample query reports no quality levels for this format.
+            if (support != GraphicsFormatSupport.None)
                 formats.Add(new GraphicsFormatCapabilities(format, support, samples));
         }
 
@@ -177,10 +185,43 @@ internal static unsafe class D3D12DeviceCapabilityQuery
 
     private static bool SupportsCommandListType(ID3D12Device* device, CommandListType type)
     {
-        FeatureDataCommandQueuePriority data = new() { CommandListType = type, Priority = 0 };
-        return TryQuery(device, D3D12Feature.CommandQueuePriority, ref data,
-                   $"ID3D12Device::CheckFeatureSupport(COMMAND_QUEUE_PRIORITY, {type}, NORMAL)") &&
-               data.PriorityForTypeIsSupported;
+        // COMMAND_QUEUE_PRIORITY reports priority support, not whether a queue of this type can
+        // actually be created. Probe native queue creation and immediately release the temporary
+        // queue. This establishes logical queue availability only; it does not prove a dedicated
+        // hardware engine or any asynchronous-concurrency guarantee.
+        CommandQueueDesc description = new(
+            type,
+            (int)CommandQueuePriority.Normal,
+            CommandQueueFlags.None,
+            nodeMask: 0);
+        Guid queueIid = ID3D12CommandQueue.Guid;
+        void* queue = null;
+        int result = device->CreateCommandQueue(&description, &queueIid, &queue);
+
+        if (result >= 0)
+        {
+            if (queue == null)
+                throw new GraphicsException(
+                    $"ID3D12Device::CreateCommandQueue({type}) succeeded without returning ID3D12CommandQueue.");
+
+            try
+            {
+                return true;
+            }
+            finally
+            {
+                ((IUnknown*)queue)->Release();
+            }
+        }
+
+        if (queue != null)
+            ((IUnknown*)queue)->Release();
+
+        if (result == EInvalidArg || result == DxgiErrorUnsupported)
+            return false;
+
+        D3D12HResult.ThrowIfFailed(result, $"ID3D12Device::CreateCommandQueue({type})");
+        return false;
     }
 
     private static GraphicsSampleCountFlags QuerySampleCounts(ID3D12Device* device, Format format)
@@ -208,14 +249,53 @@ internal static unsafe class D3D12DeviceCapabilityQuery
                 D3D12HResult.ThrowIfFailed(result,
                     $"ID3D12Device::CheckFeatureSupport(MULTISAMPLE_QUALITY_LEVELS, {format}, {sampleCount})");
             }
-            if (data.NumQualityLevels > 0)
+            if (HasSampleQualityLevels(sampleCount, data.NumQualityLevels))
                 supported |= sampleCount;
         }
         return D3D12FormatMapper.MapSampleCounts(supported);
     }
 
+    private static readonly D3DShaderModel[] ShaderModelCandidates =
+    [
+        D3DShaderModel.ShaderModel69, D3DShaderModel.ShaderModel68, D3DShaderModel.ShaderModel67,
+        D3DShaderModel.ShaderModel66, D3DShaderModel.ShaderModel65, D3DShaderModel.ShaderModel64,
+        D3DShaderModel.ShaderModel63, D3DShaderModel.ShaderModel62, D3DShaderModel.ShaderModel61,
+        D3DShaderModel.ShaderModel60, D3DShaderModel.ShaderModel51
+    ];
+
+    private static readonly D3DRootSignatureVersion[] RootSignatureCandidates =
+    [
+        D3DRootSignatureVersion.Version12,
+        D3DRootSignatureVersion.Version11,
+        D3DRootSignatureVersion.Version10
+    ];
+
+    internal static ReadOnlySpan<D3DShaderModel> ShaderModelQueryOrder => ShaderModelCandidates;
+    internal static ReadOnlySpan<D3DRootSignatureVersion> RootSignatureQueryOrder => RootSignatureCandidates;
+
+    internal static T SelectHighestSupportedVersion<T>(
+        ReadOnlySpan<T> candidates,
+        Func<T, (bool Supported, T Value)> probe,
+        T unsupportedValue)
+        where T : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(probe);
+        foreach (T candidate in candidates)
+        {
+            (bool supported, T value) = probe(candidate);
+            if (supported)
+                return value;
+        }
+
+        return unsupportedValue;
+    }
+
     internal static bool IsOptionalSampleCountQueryUnsupported(int hresult) =>
         hresult == EInvalidArg || hresult == DxgiErrorUnsupported;
+
+    internal static bool HasSampleQualityLevels(uint sampleCount, uint qualityLevelCount) =>
+        qualityLevelCount != 0 &&
+        sampleCount is 1 or 2 or 4 or 8 or 16 or MaxMultisampleSampleCount;
 
     private static void QueryRequired<T>(ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
         where T : unmanaged
