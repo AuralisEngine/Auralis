@@ -32,6 +32,25 @@ public sealed class D3D12CapabilityMapperTests
     }
 
     [Fact]
+    public void SeparateQueueFeaturesAreAdvertisedOnlyForNativeQueueSupport()
+    {
+        GraphicsFeature graphicsOnly = CreateSnapshot(
+            queueCapabilities: GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present)
+            .SupportedFeatures.Enabled;
+        GraphicsFeature withComputeCopy = CreateSnapshot(
+            queueCapabilities: GraphicsQueueCapabilities.Graphics |
+                GraphicsQueueCapabilities.Compute |
+                GraphicsQueueCapabilities.Copy |
+                GraphicsQueueCapabilities.Present)
+            .SupportedFeatures.Enabled;
+
+        Assert.False(graphicsOnly.HasFlag(GraphicsFeature.SeparateComputeQueue));
+        Assert.False(graphicsOnly.HasFlag(GraphicsFeature.SeparateTransferQueue));
+        Assert.True(withComputeCopy.HasFlag(GraphicsFeature.SeparateComputeQueue));
+        Assert.True(withComputeCopy.HasFlag(GraphicsFeature.SeparateTransferQueue));
+    }
+
+    [Fact]
     public void OptionalFeaturesAreAdvertisedOnlyForNonZeroNativeTiersOrBooleanSupport()
     {
         D3D12FeatureSnapshot snapshot = CreateSnapshot(
@@ -122,7 +141,9 @@ public sealed class D3D12CapabilityMapperTests
         uint meshShaderTier = 0,
         bool logicOperations = false,
         bool depthBoundsTest = false,
-        uint maxGpuVirtualAddressBits = 48) =>
+        uint maxGpuVirtualAddressBits = 48,
+        GraphicsQueueCapabilities queueCapabilities =
+            GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present) =>
         new(
             HighestFeatureLevel: 0xC100,
             ResourceBindingTier: resourceBindingTier,
@@ -137,8 +158,5 @@ public sealed class D3D12CapabilityMapperTests
             MaxGpuVirtualAddressBitsPerResource: maxGpuVirtualAddressBits,
             MaxShaderModel: 0x60,
             RootSignatureVersion: 0x10,
-            QueueCapabilities: GraphicsQueueCapabilities.Graphics |
-                GraphicsQueueCapabilities.Compute |
-                GraphicsQueueCapabilities.Copy |
-                GraphicsQueueCapabilities.Present);
+            QueueCapabilities: queueCapabilities);
 }

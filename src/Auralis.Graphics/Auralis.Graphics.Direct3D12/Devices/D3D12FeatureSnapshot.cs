@@ -38,12 +38,6 @@ internal readonly record struct D3D12FeatureSnapshot(
 
 internal static class D3D12CapabilityMapper
 {
-    internal const GraphicsQueueCapabilities QueueCapabilities =
-        GraphicsQueueCapabilities.Graphics |
-        GraphicsQueueCapabilities.Compute |
-        GraphicsQueueCapabilities.Copy |
-        GraphicsQueueCapabilities.Present;
-
     internal const GraphicsFeature RequiredBaselineFeatures =
         GraphicsFeature.ComputeShaders |
         GraphicsFeature.IndirectDrawing |
