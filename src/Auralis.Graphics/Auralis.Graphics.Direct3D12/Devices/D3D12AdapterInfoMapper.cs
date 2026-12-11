@@ -75,15 +75,13 @@ internal static class D3D12AdapterInfoMapper
         string name;
 
         // Description is a generated fixed WCHAR[128] buffer in Silk.NET 2.23.0.
-        fixed (char* descriptionPointer = local.Description)
-        {
-            ReadOnlySpan<char> descriptionChars = new(descriptionPointer, 128);
-            int terminator = descriptionChars.IndexOf('\0');
-            if (terminator >= 0)
-                descriptionChars = descriptionChars[..terminator];
+        char* descriptionPointer = local.Description;
+        ReadOnlySpan<char> descriptionChars = new(descriptionPointer, 128);
+        int terminator = descriptionChars.IndexOf('\0');
+        if (terminator >= 0)
+            descriptionChars = descriptionChars[..terminator];
 
-            name = descriptionChars.IsEmpty ? string.Empty : new string(descriptionChars);
-        }
+        name = descriptionChars.IsEmpty ? string.Empty : new string(descriptionChars);
 
         return new D3D12AdapterDescriptor(
             name,
