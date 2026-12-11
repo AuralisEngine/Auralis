@@ -66,7 +66,7 @@ The package version is the comparison unit. Where repository source was inspecte
 
 ### Audited revision and scope
 
-The live PR was re-audited on **2026-12-11**.
+The live PR was re-audited on **2026-12-11**. The recorded SHA is the source snapshot immediately before this audit-metadata commit; that metadata refresh itself follows the snapshot.
 
 | Item | Observed value |
 |---|---|
@@ -76,13 +76,13 @@ The live PR was re-audited on **2026-12-11**.
 | Base | `master` |
 | Base commit | `b1232da50b635ad6ea120372a658e341a4da769d` |
 | Head branch | `feature/d3d12-01-backend-foundation` |
-| Audited head commit | `6051f318031ac41935c77d42fd94a1d293c708ee` |
-| Commits in PR | 31 |
+| Audited source snapshot commit (before this metadata refresh) | `956707529c5287a19052fe080b4ef569559faa0f` |
+| Commits in PR at snapshot | 34 |
 | Files changed by PR | 11 |
 
 The current PR diff was inspected as a whole, the changed-file list was enumerated, and the backend project, implementation sources, tests, workflow, solution registration and README were fetched from the live head branch. The commit endpoint for the PR was also reviewed to trace the binding decision.
 
-The eleven files in the current audited PR are:
+The eleven files in the audited PR snapshot are:
 
 1. `.github/workflows/d3d12-validation.yml`
 2. `Auralis.slnx`
@@ -481,12 +481,12 @@ All references below were consulted for this comparison on **2026-11-28**. Sourc
 ### Auralis source of truth
 
 - [PR #15 — audited pull request and current diff](https://github.com/AuralisEngine/Auralis/pull/15)
-- [PR #15 audited head commit](https://github.com/AuralisEngine/Auralis/commit/6051f318031ac41935c77d42fd94a1d293c708ee)
+- [PR #15 audited head commit](https://github.com/AuralisEngine/Auralis/commit/956707529c5287a19052fe080b4ef569559faa0f)
 - [Umbrella issue #14 — D3D12 roadmap](https://github.com/AuralisEngine/Auralis/issues/14)
-- [Backend project file at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj)
-- [HRESULT implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Interop/D3D12NativeException.cs)
-- [Runtime availability implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs)
-- [Compile-time binding test at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/Tests/Auralis.Graphics.Direct3D12.Tests/SilkNetBindingIntegrationTests.cs)
+- [Backend project file at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj)
+- [HRESULT implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Interop/D3D12NativeException.cs)
+- [Runtime availability implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs)
+- [Compile-time binding test at audited head](https://github.com/AuralisEngine/Auralis/blob/956707529c5287a19052fe080b4ef569559faa0f/Tests/Auralis.Graphics.Direct3D12.Tests/SilkNetBindingIntegrationTests.cs)
 
 ### Silk.NET 2.23.0 pinned package and source
 

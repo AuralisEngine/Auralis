@@ -1,74 +1,87 @@
 # Auralis.Graphics.Direct3D12
 
-The Direct3D 12 backend implements the backend-neutral contracts in `Auralis.Graphics`. All native Windows/D3D12/DXGI types, Silk.NET references and unsafe code are confined to this project. Common graphics contracts do not expose native or binding-specific types.
+## Purpose and responsibility
 
-The backend implements low-level GPU operations only. Render graphs, materials, renderer scheduling, scene rendering and other higher-level systems belong in `Auralis.Rendering`, which is not referenced by this project.
+Auralis.Graphics.Direct3D12 is Auralis's Windows Direct3D 12 backend. It implements the low-level GPU-facing contracts defined by the backend-independent Auralis.Graphics assembly. This project owns the Direct3D 12 and DXGI bindings, native calls, unsafe interop boundaries, HRESULT diagnostics, and native object lifetime.
 
-## Native binding
+This foundational task establishes dependencies, runtime-loader detection, native error conversion, tests, solution integration, and Windows CI. It does not yet create adapters, logical devices, GPU resources, queues, command lists, pipelines, swapchains, or rendering systems.
 
-The exclusive Direct3D 12 and DXGI binding is **Silk.NET 2.23.0**:
+## Exclusive native binding
 
-- `Silk.NET.Direct3D12` version `2.23.0`
-- `Silk.NET.DXGI` version `2.23.0`
+The backend uses only these generated Silk.NET bindings:
 
-Both packages are direct references only in `Auralis.Graphics.Direct3D12.csproj`. No TerraFX, Vortice, SharpDX or other Direct3D 12/DXGI binding is used by this implementation.
+- [Silk.NET.Direct3D12 2.23.0](https://www.nuget.org/packages/Silk.NET.Direct3D12/2.23.0) for Direct3D 12.
+- [Silk.NET.DXGI 2.23.0](https://www.nuget.org/packages/Silk.NET.DXGI/2.23.0) for DXGI.
 
-The backend calls Silk.NET's generated low-level interfaces and API entry points. It does not use a handwritten COM vtable or a second native binding to fill gaps. The D3D12-02 implementation uses these exact generated entry points:
+## Native binding comparison
 
-- `Silk.NET.DXGI.DXGI.CreateDXGIFactory1(Guid*, void**)`
-- `IDXGIFactory1.QueryInterface(Guid*, void**)`
-- `IDXGIFactory1.EnumAdapters1(uint, IDXGIAdapter1**)`
-- `IDXGIFactory4.EnumWarpAdapter(Guid*, void**)`
-- `IDXGIAdapter1.GetDesc1(AdapterDesc1*)`
-- `Silk.NET.Direct3D12.D3D12.CreateDevice(IUnknown*, D3DFeatureLevel, Guid*, void**)`
+The complete source-level candidate comparison, version-pinned API inventory, COM ownership analysis, PR #15 source audit, and binding decision are documented in [Native Binding Comparison](NATIVE-BINDING-COMPARISON.md).
 
-The generated `AdapterDesc1` contains a fixed `WCHAR[128]` description, vendor/device IDs, dedicated video memory, a `Luid` and DXGI flags. Adapter identifiers are derived from the complete LUID, not an enumeration index or display name.
 
-## Adapter discovery
+Both package references are declared directly in Auralis.Graphics.Direct3D12.csproj. They are not referenced by the common graphics assembly or higher-level rendering project. No alternative Direct3D 12/DXGI binding is part of this backend. Do not combine bindings or replace missing generated entry points with handwritten COM/vtable or native API bindings. If a required symbol is unavailable in the pinned Silk.NET release, document the exact missing API and obtain an architectural decision before proceeding.
 
-`D3D12GraphicsBackendProvider` implements `IGraphicsBackendProvider`. `IsAvailable` indicates only that the Windows system runtime libraries can be loaded; it does not promise that a capable adapter exists.
+Silk.NET 2.23.0 package metadata lists .NET Standard 2.0 and 2.1, .NET Core 3.1, and .NET 5.0 assets, and NuGet computes compatibility with .NET 10; the packages do not ship dedicated .NET 10 assets. The packages identify MIT licensing. The backend consumes the low-level generated namespaces Silk.NET.Direct3D12 and Silk.NET.DXGI. The dedicated test project includes compile-time references to the generated ID3D12Device and IDXGIFactory4 COM interface types so the intended low-level package API is checked during build without loading native libraries or creating COM objects. No broader performance or allocation guarantee is inferred from the package description; generated methods and any wrappers used by later tasks must be inspected before hot-path adoption.
 
-Adapter enumeration creates a DXGI factory, queries optional `IDXGIFactory4` support, enumerates `IDXGIAdapter1` objects and probes each candidate with `D3D12.CreateDevice` using feature level 11.0 and a null output pointer. This is the documented support-probe form; no logical device is created or retained. Hardware and WARP are deduplicated by LUID. If `IDXGIFactory4` or WARP is unavailable, enumeration continues with the adapters supplied by `IDXGIFactory1`.
+## Assembly boundaries
 
-DXGI software and remote flags are mapped to `Cpu` and `Virtual`. Ordinary hardware remains `Unknown`: `DXGI_ADAPTER_DESC1` does not distinguish integrated and discrete GPUs, and this backend does not guess from memory size.
+- **Auralis.Graphics** is the authoritative backend-independent contract assembly. It must not depend on Silk.NET, Direct3D 12, DXGI, Win32 types, or native implementation classes.
+- **Auralis.Graphics.Direct3D12** owns Silk.NET references, native API interaction, unsafe code, HRESULT handling, and native Direct3D 12/DXGI object lifetime.
+- **Auralis.Rendering** owns higher-level rendering architecture such as render graphs, materials, renderer scheduling, frame orchestration, and scene rendering. This backend does not reference it.
+- Backend registration remains explicit and strongly typed. Runtime assembly scanning, reflection-based discovery, and reflection-based registries are not part of this architecture.
+- Shader compilation and shader reflection are outside this project. Applications provide compiled shader artifacts; later backend shader creation accepts DXIL and rejects incompatible formats.
 
-Only baseline feature-level 11.0 semantics are exposed in adapter metadata. Fine-grained device features and format support are queried during logical device creation in D3D12-03. `CreateDeviceAsync` still reports an explicit D3D12-03 not-yet-implemented status; this PR does not return a partial device.
+## Runtime availability probe
 
-## COM ownership and lifetime
+Runtime/D3D12RuntimeAvailability checks whether the process is running on Windows and whether dxgi.dll and d3d12.dll can be loaded using the System32-only native library search flag. Successful temporary module handles are released deterministically.
 
-Silk.NET 2.23.0's generated `ComPtr<T>` is not used as an owning RAII wrapper. In the pinned source, `Dispose()` calls `Release()` but does not clear `Handle`; struct copies also copy the raw pointer without incrementing the COM reference count. Repeated disposal can therefore release the same reference more than once.
+The probe does not create a factory, enumerate adapters, create a device, open a window, or query feature levels. A successful result means only that both system libraries were loadable at probe time. Adapter discovery, driver/runtime feature checks, and logical-device feature negotiation belong to D3D12-02 and D3D12-03.
 
-Auralis uses explicit raw interface pointers and one release path per acquired reference:
+The pure Evaluate decision function separates platform/library availability decisions from the host's native loader state and is tested without a GPU.
 
-- Each successful factory, adapter and optional Factory4 query owns one COM reference.
-- Factory and adapter references are released exactly once in `finally` blocks.
-- Optional interface QI results are released if a failing HRESULT nevertheless supplies a non-null output.
-- `D3D12AdapterLease` is a reference type that owns the selected adapter reference and its DXGI loader context. `Dispose` atomically clears the pointer, releases once, then disposes the loader context. The lease is never copied as a value.
-- No finalizers or `SafeHandle` shortcuts are introduced.
+## Native HRESULT diagnostics
 
-The native API object that created a COM interface must remain alive while that interface is being used. The lease retains the DXGI context while the selected adapter is passed to D3D12 device creation; later device work retains the D3D12 context for the logical device's lifetime.
+Silk.NET's generated native calls return HRESULT values as signed 32-bit integers where the native API declares HRESULT. Pass those values to D3D12HResult.ThrowIfFailed:
 
-## Error handling and cancellation
+- Negative values are failures.
+- Every non-negative value is a successful status, including S_FALSE.
+- D3D12NativeException preserves the operation name, signed HRESULT, unsigned bit pattern, and eight-digit hexadecimal representation.
+- The exception's HResult property and inner COMException preserve the original native HRESULT.
 
-HRESULTs are checked at the native call site. Only documented end-of-enumeration and expected optional-interface/unsupported-adapter results are treated as absence. Unexpected failures are passed to `D3D12HResult.ThrowIfFailed`, preserving the HRESULT and operation string.
+Do not discard HRESULTs, treat all non-zero values as failures, or replace native failure details with generic messages. Device-removal reason and operation-specific context must be captured by later device/queue call sites when those facilities exist.
 
-Cancellation is checked before native work, on each adapter enumeration iteration, before WARP discovery and before returning the completed result. Any acquired native reference is released if cancellation interrupts discovery.
+## Native lifetime and ownership
 
-## Dependency and CI audit
+This task creates no COM objects. Later implementation must nevertheless follow these rules from its first native object:
 
-The Windows validation workflow restores the solution and audits the restored dependency graph. It expects exactly the two Silk.NET 2.23.0 direct packages in this backend and rejects TerraFX, Vortice, SharpDX and alternative native D3D12/DXGI bindings. The common graphics assembly and higher-level rendering project must not reference Silk.NET packages.
+- Every owned COM reference has one clearly defined release responsibility.
+- Borrowed native pointers are never released as though they were owned.
+- AddRef/Release transfers are explicit and documented.
+- Disposal is deterministic and idempotent; no finalizers are introduced.
+- Native objects referenced by submitted GPU work are retained until the relevant queue completion point has passed.
+- Device loss and teardown must not turn uncertain GPU completion into premature native destruction.
 
-## Testing
+The common GraphicsDeviceObject disposal conventions are the lifecycle baseline for future graphics-owned wrappers.
 
-The dedicated test project is `Tests/Auralis.Graphics.Direct3D12.Tests`. Managed tests cover stable LUID IDs, adapter classification, metadata mapping, provider availability and cancellation. Windows integration tests invoke native DXGI enumeration and verify non-default, unique adapter identities. This enumeration test validates only the Windows DXGI/D3D12 support-probe path; WARP presence is opportunistic and no advanced hardware feature is inferred from WARP.
+## Performance principles
 
-Run:
+Correctness and synchronization take priority over micro-optimization. Future hot paths should avoid unnecessary managed allocations, LINQ, boxing, transient collections, and hidden wrapper allocations. Prefer spans, caller-owned memory, reusable storage, and explicit ownership where these improve measured behavior without weakening safety. Do not assume a generated binding call or wrapper is allocation-free; inspect its implementation and measure before making performance claims.
 
-```powershell
-dotnet restore Auralis.slnx
-dotnet build src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj --configuration Release
-dotnet build Tests/Auralis.Graphics.Direct3D12.Tests/Auralis.Graphics.Direct3D12.Tests.csproj --configuration Release
-dotnet test Tests/Auralis.Graphics.Direct3D12.Tests/Auralis.Graphics.Direct3D12.Tests.csproj --configuration Release
-```
+## Tests and Windows CI
 
-D3D12-03 adds logical device creation, native capability negotiation, health monitoring and device-lifetime tests. No D3D12-04 through D3D12-18 functionality is implemented here.
+The hardware-independent test project is Tests/Auralis.Graphics.Direct3D12.Tests. It covers HRESULT interpretation/diagnostics, pure runtime availability decisions, current-host probe consistency, and compile-time access to the pinned generated Silk.NET binding types. These tests do not create a Direct3D 12 device and do not prove GPU execution.
+
+.github/workflows/d3d12-validation.yml runs on Windows with the .NET 10 SDK. It restores the solution, builds the backend and both graphics test projects in Release, then runs the dedicated backend tests and all common graphics contract tests. Native adapter/device/command/presentation integration tests will be added in the tasks that implement those operations.
+
+## Implementation roadmap
+
+The remaining ordered backend work is tracked in [umbrella issue #14](https://github.com/AuralisEngine/Auralis/issues/14):
+
+- **D3D12-02 / D3D12-03:** DXGI adapter/provider implementation, native device creation, feature negotiation, capabilities, and health.
+- **D3D12-04 / D3D12-05:** queues, command allocators/lists, fences, cross-queue synchronization, and deferred destruction.
+- **D3D12-06 / D3D12-07 / D3D12-08:** GPU resources, explicit heap placement/memory allocation, and resource-state/barrier translation.
+- **D3D12-09 / D3D12-10 / D3D12-11:** descriptors, root signatures, graphics/compute pipelines, command recording, and dynamic rendering.
+- **D3D12-12:** Windows presentation targets and DXGI swapchains.
+- **D3D12-13 through D3D12-17:** queries/diagnostics, ray tracing, tiled resources, variable-rate shading, device groups, and multiview where semantics and hardware support permit.
+- **D3D12-18:** integration hardening, CI expansion, feature/limitation documentation, and hardware validation evidence.
+
+Each task has its own independently reviewable PR. This foundational PR deliberately does not implement those later systems.
