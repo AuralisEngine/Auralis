@@ -66,7 +66,7 @@ The package version is the comparison unit. Where repository source was inspecte
 
 ### Audited revision and scope
 
-The live PR was inspected on **2026-11-28**.
+The live PR was re-audited on **2026-12-11**.
 
 | Item | Observed value |
 |---|---|
@@ -76,13 +76,13 @@ The live PR was inspected on **2026-11-28**.
 | Base | `master` |
 | Base commit | `b1232da50b635ad6ea120372a658e341a4da769d` |
 | Head branch | `feature/d3d12-01-backend-foundation` |
-| Audited head commit | `ebf45cff11a4afed14a939bacce6bd487f8ee135` |
-| Commits in PR | 19 |
-| Files changed by PR | 10 |
+| Audited head commit | `6051f318031ac41935c77d42fd94a1d293c708ee` |
+| Commits in PR | 31 |
+| Files changed by PR | 11 |
 
 The current PR diff was inspected as a whole, the changed-file list was enumerated, and the backend project, implementation sources, tests, workflow, solution registration and README were fetched from the live head branch. The commit endpoint for the PR was also reviewed to trace the binding decision.
 
-The ten files in the audited PR are:
+The eleven files in the current audited PR are:
 
 1. `.github/workflows/d3d12-validation.yml`
 2. `Auralis.slnx`
@@ -92,8 +92,9 @@ The ten files in the audited PR are:
 6. `Tests/Auralis.Graphics.Direct3D12.Tests/SilkNetBindingIntegrationTests.cs`
 7. `src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj`
 8. `src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Interop/D3D12NativeException.cs`
-9. `src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs`
+9. `src/Auralis.Graphics/Auralis.Graphics.Direct3D12/NATIVE-BINDING-COMPARISON.md`
 10. `src/Auralis.Graphics/Auralis.Graphics.Direct3D12/README.md`
+11. `src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs`
 
 The project configuration, implementation files, test sources, and build workflow were inspected directly. The PR does not change the common graphics contract project or the higher-level rendering project.
 
@@ -480,12 +481,12 @@ All references below were consulted for this comparison on **2026-11-28**. Sourc
 ### Auralis source of truth
 
 - [PR #15 — audited pull request and current diff](https://github.com/AuralisEngine/Auralis/pull/15)
-- [PR #15 audited head commit](https://github.com/AuralisEngine/Auralis/commit/ebf45cff11a4afed14a939bacce6bd487f8ee135)
+- [PR #15 audited head commit](https://github.com/AuralisEngine/Auralis/commit/6051f318031ac41935c77d42fd94a1d293c708ee)
 - [Umbrella issue #14 — D3D12 roadmap](https://github.com/AuralisEngine/Auralis/issues/14)
-- [Backend project file at audited head](https://github.com/AuralisEngine/Auralis/blob/ebf45cff11a4afed14a939bacce6bd487f8ee135/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj)
-- [HRESULT implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/ebf45cff11a4afed14a939bacce6bd487f8ee135/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Interop/D3D12NativeException.cs)
-- [Runtime availability implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/ebf45cff11a4afed14a939bacce6bd487f8ee135/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs)
-- [Compile-time binding test at audited head](https://github.com/AuralisEngine/Auralis/blob/ebf45cff11a4afed14a939bacce6bd487f8ee135/Tests/Auralis.Graphics.Direct3D12.Tests/SilkNetBindingIntegrationTests.cs)
+- [Backend project file at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj)
+- [HRESULT implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Interop/D3D12NativeException.cs)
+- [Runtime availability implementation at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Runtime/D3D12RuntimeAvailability.cs)
+- [Compile-time binding test at audited head](https://github.com/AuralisEngine/Auralis/blob/6051f318031ac41935c77d42fd94a1d293c708ee/Tests/Auralis.Graphics.Direct3D12.Tests/SilkNetBindingIntegrationTests.cs)
 
 ### Silk.NET 2.23.0 pinned package and source
 
