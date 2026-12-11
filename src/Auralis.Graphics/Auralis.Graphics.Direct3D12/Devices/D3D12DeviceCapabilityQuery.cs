@@ -213,14 +213,14 @@ internal static unsafe class D3D12DeviceCapabilityQuery
     internal static bool IsOptionalSampleCountQueryUnsupported(int hresult) =>
         hresult == EInvalidArg || hresult == EFail || hresult == DxgiErrorUnsupported;
 
-    private static void QueryRequired<T>(ID3D12Device* device, Feature feature, ref T data, string operation)
+    private static void QueryRequired<T>(ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
         where T : unmanaged
     {
         if (!TryQuery(device, feature, ref data, operation))
             throw new GraphicsException($"The D3D12 device did not answer required capability query '{operation}'.");
     }
 
-    private static bool TryQuery<T>(ID3D12Device* device, Feature feature, ref T data, string operation)
+    private static bool TryQuery<T>(ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
         where T : unmanaged
     {
         T local = data;
