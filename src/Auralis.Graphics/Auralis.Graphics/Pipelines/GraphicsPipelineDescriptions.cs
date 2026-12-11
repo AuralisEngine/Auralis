@@ -850,7 +850,13 @@ public sealed class GraphicsRenderPipelineDescription
         if (hasMesh) required |= GraphicsFeature.MeshShaders;
         if (hasTask) required |= GraphicsFeature.TaskShaders;
         if (Rasterization.DepthClampEnabled) required |= GraphicsFeature.DepthClamp;
-        if (Rasterization.PolygonMode != GraphicsPolygonMode.Fill) required |= GraphicsFeature.FillModeNonSolid;
+        required |= Rasterization.PolygonMode switch
+        {
+            GraphicsPolygonMode.Fill => GraphicsFeature.None,
+            GraphicsPolygonMode.Line => GraphicsFeature.FillModeNonSolid,
+            GraphicsPolygonMode.Point => GraphicsFeature.FillModePoint,
+            _ => throw new ArgumentOutOfRangeException(nameof(Rasterization.PolygonMode))
+        };
         if (Rasterization.LineWidth != 1) required |= GraphicsFeature.WideLines;
         if (DepthStencil.DepthBoundsTestEnabled) required |= GraphicsFeature.DepthBoundsTest;
 
