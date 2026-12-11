@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Direct3D12.Interop;
+using Auralis.Graphics.Devices;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using D3D12Api = Silk.NET.Direct3D12.D3D12;

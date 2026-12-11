@@ -7,6 +7,7 @@ using Auralis.Graphics.Resources;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
+using D3D12Feature = Silk.NET.Direct3D12.Feature;
 
 namespace Auralis.Graphics.Direct3D12.Devices;
 
@@ -52,26 +53,26 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             throw new ArgumentNullException(nameof(device));
 
         FeatureDataD3D12Options options = default;
-        QueryRequired(device, Feature.D3D12Options, ref options,
+        QueryRequired(device, D3D12Feature.D3D12Options, ref options,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS)");
         FeatureDataD3D12Options2 options2 = default;
-        bool hasOptions2 = TryQuery(device, Feature.D3D12Options2, ref options2,
+        bool hasOptions2 = TryQuery(device, D3D12Feature.D3D12Options2, ref options2,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS2)");
         FeatureDataD3D12Options3 options3 = default;
-        bool hasOptions3 = TryQuery(device, Feature.D3D12Options3, ref options3,
+        bool hasOptions3 = TryQuery(device, D3D12Feature.D3D12Options3, ref options3,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS3)");
         FeatureDataD3D12Options5 options5 = default;
-        bool hasOptions5 = TryQuery(device, Feature.D3D12Options5, ref options5,
+        bool hasOptions5 = TryQuery(device, D3D12Feature.D3D12Options5, ref options5,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)");
         FeatureDataD3D12Options6 options6 = default;
-        bool hasOptions6 = TryQuery(device, Feature.D3D12Options6, ref options6,
+        bool hasOptions6 = TryQuery(device, D3D12Feature.D3D12Options6, ref options6,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS6)");
         FeatureDataD3D12Options7 options7 = default;
-        bool hasOptions7 = TryQuery(device, Feature.D3D12Options7, ref options7,
+        bool hasOptions7 = TryQuery(device, D3D12Feature.D3D12Options7, ref options7,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS7)");
 
         FeatureDataGpuVirtualAddressSupport virtualAddress = default;
-        bool hasVirtualAddress = TryQuery(device, Feature.GpuVirtualAddressSupport, ref virtualAddress,
+        bool hasVirtualAddress = TryQuery(device, D3D12Feature.GpuVirtualAddressSupport, ref virtualAddress,
             "ID3D12Device::CheckFeatureSupport(GPU_VIRTUAL_ADDRESS_SUPPORT)");
 
         FeatureDataFeatureLevels featureLevels = default;
@@ -83,26 +84,26 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         featureLevels.NumFeatureLevels = 5;
         featureLevels.PFeatureLevelsRequested = requestedLevels;
         uint highestFeatureLevel = (uint)D3DFeatureLevel.Level110;
-        if (TryQuery(device, Feature.FeatureLevels, ref featureLevels,
+        if (TryQuery(device, D3D12Feature.FeatureLevels, ref featureLevels,
                 "ID3D12Device::CheckFeatureSupport(FEATURE_LEVELS)"))
             highestFeatureLevel = (uint)featureLevels.MaxSupportedFeatureLevel;
 
         FeatureDataShaderModel shaderModel = new() { HighestShaderModel = D3DShaderModel.ShaderModel60 };
-        if (!TryQuery(device, Feature.ShaderModel, ref shaderModel,
+        if (!TryQuery(device, D3D12Feature.ShaderModel, ref shaderModel,
                 "ID3D12Device::CheckFeatureSupport(SHADER_MODEL 6_0)"))
         {
             shaderModel = new FeatureDataShaderModel { HighestShaderModel = D3DShaderModel.ShaderModel51 };
-            if (!TryQuery(device, Feature.ShaderModel, ref shaderModel,
+            if (!TryQuery(device, D3D12Feature.ShaderModel, ref shaderModel,
                     "ID3D12Device::CheckFeatureSupport(SHADER_MODEL 5_1)"))
                 shaderModel.HighestShaderModel = D3DShaderModel.ShaderModelNone;
         }
 
         FeatureDataRootSignature rootSignature = new() { HighestVersion = D3DRootSignatureVersion.Version12 };
-        if (!TryQuery(device, Feature.RootSignature, ref rootSignature,
+        if (!TryQuery(device, D3D12Feature.RootSignature, ref rootSignature,
                 "ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE 1_2)"))
         {
             rootSignature = new FeatureDataRootSignature { HighestVersion = D3DRootSignatureVersion.Version10 };
-            if (!TryQuery(device, Feature.RootSignature, ref rootSignature,
+            if (!TryQuery(device, D3D12Feature.RootSignature, ref rootSignature,
                     "ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE 1_0)"))
                 rootSignature.HighestVersion = (D3DRootSignatureVersion)0;
         }
@@ -138,7 +139,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             if (!D3D12FormatMapper.TryGetDxgiFormat(format, out Format dxgiFormat))
                 continue;
             FeatureDataFormatSupport data = new() { Format = dxgiFormat };
-            if (!TryQuery(device, Feature.FormatSupport, ref data,
+            if (!TryQuery(device, D3D12Feature.FormatSupport, ref data,
                     $"ID3D12Device::CheckFeatureSupport(FORMAT_SUPPORT, {format})"))
                 continue;
             if (data.Support1 == FormatSupport1.None && data.Support2 == FormatSupport2.None)
@@ -175,7 +176,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
     private static bool SupportsCommandListType(ID3D12Device* device, CommandListType type)
     {
         FeatureDataCommandQueuePriority data = new() { CommandListType = type, Priority = 0 };
-        return TryQuery(device, Feature.CommandQueuePriority, ref data,
+        return TryQuery(device, D3D12Feature.CommandQueuePriority, ref data,
                    $"ID3D12Device::CheckFeatureSupport(COMMAND_QUEUE_PRIORITY, {type}, NORMAL)") &&
                data.PriorityForTypeIsSupported;
     }
@@ -193,7 +194,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
                 Flags = MultisampleQualityLevelFlags.None
             };
             int result = device->CheckFeatureSupport(
-                Feature.MultisampleQualityLevels, &data,
+                D3D12Feature.MultisampleQualityLevels, &data,
                 (uint)sizeof(FeatureDataMultisampleQualityLevels));
             if (result < 0)
             {
