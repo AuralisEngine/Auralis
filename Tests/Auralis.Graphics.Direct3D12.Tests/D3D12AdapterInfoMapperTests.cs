@@ -33,16 +33,17 @@ public sealed class D3D12AdapterInfoMapperTests
     }
 
     [Theory]
-    [InlineData(true, false, GraphicsAdapterType.Cpu)]
-    [InlineData(false, true, GraphicsAdapterType.Virtual)]
-    [InlineData(false, false, GraphicsAdapterType.Unknown)]
-    public void AdapterClassificationUsesOnlyDxgiFlags(
-        bool isSoftware,
-        bool isRemote,
+    [InlineData(0u, GraphicsAdapterType.Unknown)]
+    [InlineData(1u, GraphicsAdapterType.Unknown)] // DXGI_ADAPTER_FLAG_REMOTE is reserved and always zero.
+    [InlineData(2u, GraphicsAdapterType.Cpu)] // DXGI_ADAPTER_FLAG_SOFTWARE.
+    [InlineData(3u, GraphicsAdapterType.Cpu)] // SOFTWARE plus the reserved REMOTE bit.
+    [InlineData(4u, GraphicsAdapterType.Unknown)] // No DXGI_ADAPTER_DESC1 classification is defined for this bit.
+    public void AdapterClassificationUsesOnlyTheDocumentedSoftwareFlag(
+        uint rawFlags,
         GraphicsAdapterType expected)
     {
-        GraphicsAdapterInfo adapter = Create(isSoftware, isRemote);
-        Assert.Equal(expected, adapter.Type);
+        Assert.Equal(expected, D3D12AdapterInfoMapper.ClassifyAdapterType(rawFlags));
+        Assert.Equal(expected, Create(rawFlags).Type);
     }
 
     [Fact]
@@ -56,8 +57,7 @@ public sealed class D3D12AdapterInfoMapperTests
                 DedicatedMemoryBytes: 12UL * 1024 * 1024 * 1024,
                 LuidLowPart: 0x12345678,
                 LuidHighPart: 0x10203040,
-                IsSoftware: false,
-                IsRemote: false));
+                Flags: 0));
 
         Assert.Equal("Auralis Test Adapter", adapter.Name);
         Assert.Equal(0x10DEu, adapter.VendorId);
@@ -91,8 +91,7 @@ public sealed class D3D12AdapterInfoMapperTests
     }
 
     private static GraphicsAdapterInfo Create(
-        bool isSoftware = false,
-        bool isRemote = false,
+        uint flags = 0,
         string? name = "Test Adapter") =>
         D3D12AdapterInfoMapper.Create(
             new D3D12AdapterDescriptor(
@@ -102,6 +101,5 @@ public sealed class D3D12AdapterInfoMapperTests
                 DedicatedMemoryBytes: 1024,
                 LuidLowPart: 1,
                 LuidHighPart: 0,
-                IsSoftware: isSoftware,
-                IsRemote: isRemote));
+                Flags: flags));
 }

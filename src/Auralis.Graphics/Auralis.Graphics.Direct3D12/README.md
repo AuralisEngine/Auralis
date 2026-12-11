@@ -41,7 +41,7 @@ The enumerator:
 - Queries `IDXGIFactory4` as an optional interface and enumerates WARP separately when the interface and runtime support it.
 - Reacquires a selected adapter by its stable LUID for the dependent logical-device creation path.
 - Maps vendor/device IDs, adapter name and dedicated memory.
-- Uses DXGI software and remote flags for software/virtual classification. An ordinary hardware adapter remains `Unknown` rather than guessing integrated versus discrete status from memory or name.
+- Uses `DXGI_ADAPTER_FLAG_SOFTWARE` to identify software adapters. `DXGI_ADAPTER_FLAG_REMOTE` is reserved and always zero in `DXGI_ADAPTER_DESC1`, so remote status is not inferred; non-software adapters remain `Unknown` rather than guessing integrated/discrete/remote status from memory or name.
 - Checks cancellation during enumeration, WARP discovery and adapter reacquisition.
 
 The adapter probe calls `D3D12.CreateDevice` with feature level 11.0 and a null output pointer. This is the native support-test form and does not create or retain a hidden logical device. Hardware adapters are preferred over WARP for default selection by the provider in D3D12-03.

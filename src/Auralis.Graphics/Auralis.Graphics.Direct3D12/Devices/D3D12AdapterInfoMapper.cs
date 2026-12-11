@@ -12,8 +12,7 @@ internal readonly record struct D3D12AdapterDescriptor(
     ulong DedicatedMemoryBytes,
     uint LuidLowPart,
     int LuidHighPart,
-    bool IsSoftware,
-    bool IsRemote);
+    uint Flags);
 
 /// <summary>
 /// Converts DXGI metadata into backend-independent information without guessing at integrated-versus-discrete
@@ -23,8 +22,6 @@ internal static class D3D12AdapterInfoMapper
 {
     // "D3D12ADP" in ASCII. The high half namespaces these IDs; the low half is the actual DXGI LUID.
     private const ulong AdapterIdentifierNamespace = 0x4433443132414450UL;
-    private const uint SoftwareAdapterFlag = 0x2;
-    private const uint RemoteAdapterFlag = 0x4;
 
     internal const GraphicsFeature CoreSupportedFeatures =
         GraphicsFeature.ComputeShaders |
@@ -37,11 +34,7 @@ internal static class D3D12AdapterInfoMapper
     {
         GraphicsAdapterId id = CreateAdapterId(descriptor.LuidLowPart, descriptor.LuidHighPart);
 
-        GraphicsAdapterType type = descriptor.IsSoftware
-            ? GraphicsAdapterType.Cpu
-            : descriptor.IsRemote
-                ? GraphicsAdapterType.Virtual
-                : GraphicsAdapterType.Unknown;
+        GraphicsAdapterType type = ClassifyAdapterType(descriptor.Flags);
 
         string name = string.IsNullOrWhiteSpace(descriptor.Name)
             ? "Unknown Direct3D 12 adapter"
@@ -58,6 +51,15 @@ internal static class D3D12AdapterInfoMapper
             SupportedFeatures = new GraphicsFeatureSet(CoreSupportedFeatures)
         };
     }
+
+    /// <summary>
+    /// Classifies only the DXGI software flag. DXGI_ADAPTER_FLAG_REMOTE is reserved and always zero
+    /// in DXGI_ADAPTER_DESC1, so that structure cannot reliably identify remote adapters.
+    /// </summary>
+    internal static GraphicsAdapterType ClassifyAdapterType(uint flags) =>
+        (flags & (uint)AdapterFlag.Software) != 0
+            ? GraphicsAdapterType.Cpu
+            : GraphicsAdapterType.Unknown;
 
     public static GraphicsAdapterId CreateAdapterId(uint luidLowPart, int luidHighPart)
     {
@@ -90,7 +92,6 @@ internal static class D3D12AdapterInfoMapper
             (ulong)local.DedicatedVideoMemory,
             local.AdapterLuid.Low,
             local.AdapterLuid.High,
-            (local.Flags & SoftwareAdapterFlag) != 0,
-            (local.Flags & RemoteAdapterFlag) != 0);
+            local.Flags);
     }
 }
