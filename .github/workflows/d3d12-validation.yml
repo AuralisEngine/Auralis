@@ -34,8 +34,13 @@ jobs:
         run: |
           $projectPath = "src/Auralis.Graphics/Auralis.Graphics.Direct3D12/Auralis.Graphics.Direct3D12.csproj"
           [xml]$project = Get-Content $projectPath -Raw
-          $directReferences = @($project.Project.ItemGroup.PackageReference | ForEach-Object {
-            "$($_.Include)/$($_.Version)"
+          $packageNodes = @($project.SelectNodes("//PackageReference"))
+          $directReferences = @($packageNodes | ForEach-Object {
+            $include = $_.GetAttribute("Include")
+            $version = $_.GetAttribute("Version")
+            if (-not [string]::IsNullOrWhiteSpace($include)) {
+              "$include/$version"
+            }
           } | Sort-Object)
           $expectedDirectReferences = @(
             "Silk.NET.Direct3D12/2.23.0",
