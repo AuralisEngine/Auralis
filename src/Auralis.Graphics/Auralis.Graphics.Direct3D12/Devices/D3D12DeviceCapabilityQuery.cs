@@ -1,0 +1,237 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Auralis.Graphics.Abstractions;
+using Auralis.Graphics.Devices;
+using Auralis.Graphics.Direct3D12.Interop;
+using Auralis.Graphics.Resources;
+using Silk.NET.Core.Native;
+using Silk.NET.Direct3D12;
+using Silk.NET.DXGI;
+
+namespace Auralis.Graphics.Direct3D12.Devices;
+
+[SupportedOSPlatform("windows10.0.10240")]
+internal static unsafe class D3D12DeviceCapabilityQuery
+{
+    private const int EFail = unchecked((int)0x80004005);
+    private const int EInvalidArg = unchecked((int)0x80070057);
+    private const int DxgiErrorUnsupported = unchecked((int)0x887A0004);
+
+    private static readonly GraphicsFormat[] MappableFormats =
+    [
+        GraphicsFormat.R8UNorm, GraphicsFormat.R8SNorm, GraphicsFormat.R8UInt, GraphicsFormat.R8SInt,
+        GraphicsFormat.RG8UNorm, GraphicsFormat.RG8SNorm, GraphicsFormat.RG8UInt, GraphicsFormat.RG8SInt,
+        GraphicsFormat.RGBA8UNorm, GraphicsFormat.RGBA8UNormSrgb, GraphicsFormat.RGBA8SNorm,
+        GraphicsFormat.RGBA8UInt, GraphicsFormat.RGBA8SInt,
+        GraphicsFormat.R10G10B10A2UNorm, GraphicsFormat.R10G10B10A2UInt, GraphicsFormat.R11G11B10Float,
+        GraphicsFormat.BGRA8UNorm, GraphicsFormat.BGRA8UNormSrgb,
+        GraphicsFormat.R16Float, GraphicsFormat.R16UNorm, GraphicsFormat.R16SNorm,
+        GraphicsFormat.R16UInt, GraphicsFormat.R16SInt,
+        GraphicsFormat.RG16Float, GraphicsFormat.RG16UNorm, GraphicsFormat.RG16SNorm,
+        GraphicsFormat.RG16UInt, GraphicsFormat.RG16SInt,
+        GraphicsFormat.RGBA16Float, GraphicsFormat.RGBA16UNorm, GraphicsFormat.RGBA16SNorm,
+        GraphicsFormat.RGBA16UInt, GraphicsFormat.RGBA16SInt,
+        GraphicsFormat.R32Float, GraphicsFormat.R32UInt, GraphicsFormat.R32SInt,
+        GraphicsFormat.RG32Float, GraphicsFormat.RG32UInt, GraphicsFormat.RG32SInt,
+        GraphicsFormat.RGB32Float, GraphicsFormat.RGBA32Float, GraphicsFormat.RGBA32UInt,
+        GraphicsFormat.RGBA32SInt,
+        GraphicsFormat.D16UNorm, GraphicsFormat.D24UNormS8UInt, GraphicsFormat.D32Float,
+        GraphicsFormat.D32FloatS8UInt,
+        GraphicsFormat.BC1UNorm, GraphicsFormat.BC1UNormSrgb,
+        GraphicsFormat.BC2UNorm, GraphicsFormat.BC2UNormSrgb,
+        GraphicsFormat.BC3UNorm, GraphicsFormat.BC3UNormSrgb,
+        GraphicsFormat.BC4UNorm, GraphicsFormat.BC4SNorm,
+        GraphicsFormat.BC5UNorm, GraphicsFormat.BC5SNorm,
+        GraphicsFormat.BC6HUFloat, GraphicsFormat.BC6HSFloat,
+        GraphicsFormat.BC7UNorm, GraphicsFormat.BC7UNormSrgb
+    ];
+
+    public static D3D12FeatureSnapshot QueryFeatures(ID3D12Device* device)
+    {
+        if (device == null)
+            throw new ArgumentNullException(nameof(device));
+
+        FeatureDataD3D12Options options = default;
+        QueryRequired(device, Feature.D3D12Options, ref options,
+            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS)");
+        FeatureDataD3D12Options2 options2 = default;
+        bool hasOptions2 = TryQuery(device, Feature.D3D12Options2, ref options2,
+            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS2)");
+        FeatureDataD3D12Options3 options3 = default;
+        bool hasOptions3 = TryQuery(device, Feature.D3D12Options3, ref options3,
+            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS3)");
+        FeatureDataD3D12Options5 options5 = default;
+        bool hasOptions5 = TryQuery(device, Feature.D3D12Options5, ref options5,
+            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)");
+        FeatureDataD3D12Options6 options6 = default;
+        bool hasOptions6 = TryQuery(device, Feature.D3D12Options6, ref options6,
+            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS6)");
+        FeatureDataD3D12Options7 options7 = default;
+        bool hasOptions7 = TryQuery(device, Feature.D3D12Options7, ref options7,
+            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS7)");
+
+        FeatureDataGpuVirtualAddressSupport virtualAddress = default;
+        bool hasVirtualAddress = TryQuery(device, Feature.GpuVirtualAddressSupport, ref virtualAddress,
+            "ID3D12Device::CheckFeatureSupport(GPU_VIRTUAL_ADDRESS_SUPPORT)");
+
+        FeatureDataFeatureLevels featureLevels = default;
+        D3DFeatureLevel* requestedLevels = stackalloc D3DFeatureLevel[]
+        {
+            D3DFeatureLevel.Level110, D3DFeatureLevel.Level111,
+            D3DFeatureLevel.Level120, D3DFeatureLevel.Level121, D3DFeatureLevel.Level122
+        };
+        featureLevels.NumFeatureLevels = 5;
+        featureLevels.PFeatureLevelsRequested = requestedLevels;
+        uint highestFeatureLevel = (uint)D3DFeatureLevel.Level110;
+        if (TryQuery(device, Feature.FeatureLevels, ref featureLevels,
+                "ID3D12Device::CheckFeatureSupport(FEATURE_LEVELS)"))
+            highestFeatureLevel = (uint)featureLevels.MaxSupportedFeatureLevel;
+
+        FeatureDataShaderModel shaderModel = new() { HighestShaderModel = D3DShaderModel.ShaderModel60 };
+        if (!TryQuery(device, Feature.ShaderModel, ref shaderModel,
+                "ID3D12Device::CheckFeatureSupport(SHADER_MODEL 6_0)"))
+        {
+            shaderModel = new FeatureDataShaderModel { HighestShaderModel = D3DShaderModel.ShaderModel51 };
+            if (!TryQuery(device, Feature.ShaderModel, ref shaderModel,
+                    "ID3D12Device::CheckFeatureSupport(SHADER_MODEL 5_1)"))
+                shaderModel.HighestShaderModel = D3DShaderModel.ShaderModelNone;
+        }
+
+        FeatureDataRootSignature rootSignature = new() { HighestVersion = D3DRootSignatureVersion.Version12 };
+        if (!TryQuery(device, Feature.RootSignature, ref rootSignature,
+                "ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE 1_2)"))
+        {
+            rootSignature = new FeatureDataRootSignature { HighestVersion = D3DRootSignatureVersion.Version10 };
+            if (!TryQuery(device, Feature.RootSignature, ref rootSignature,
+                    "ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE 1_0)"))
+                rootSignature.HighestVersion = (D3DRootSignatureVersion)0;
+        }
+
+        GraphicsQueueCapabilities queues = QueryQueueCapabilities(device);
+        return new D3D12FeatureSnapshot(
+            highestFeatureLevel,
+            (uint)options.ResourceBindingTier,
+            (uint)options.TiledResourcesTier,
+            (uint)options.ConservativeRasterizationTier,
+            hasOptions5 ? (uint)options5.RaytracingTier : 0,
+            hasOptions6 ? (uint)options6.VariableShadingRateTier : 0,
+            hasOptions7 ? (uint)options7.MeshShaderTier : 0,
+            options.OutputMergerLogicOp,
+            hasOptions2 && options2.DepthBoundsTestSupported,
+            hasOptions3 && options3.CopyQueueTimestampQueriesSupported,
+            hasVirtualAddress ? virtualAddress.MaxGPUVirtualAddressBitsPerResource : 0,
+            (uint)shaderModel.HighestShaderModel,
+            (uint)rootSignature.HighestVersion,
+            queues);
+    }
+
+    public static GraphicsDeviceCapabilities QueryCapabilities(
+        ID3D12Device* device,
+        in D3D12FeatureSnapshot features)
+    {
+        if (device == null)
+            throw new ArgumentNullException(nameof(device));
+
+        List<GraphicsFormatCapabilities> formats = new(MappableFormats.Length);
+        foreach (GraphicsFormat format in MappableFormats)
+        {
+            if (!D3D12FormatMapper.TryGetDxgiFormat(format, out Format dxgiFormat))
+                continue;
+            FeatureDataFormatSupport data = new() { Format = dxgiFormat };
+            if (!TryQuery(device, Feature.FormatSupport, ref data,
+                    $"ID3D12Device::CheckFeatureSupport(FORMAT_SUPPORT, {format})"))
+                continue;
+            if (data.Support1 == FormatSupport1.None && data.Support2 == FormatSupport2.None)
+                continue;
+
+            bool asVertex = features.RayTracingTier != 0 && format == GraphicsFormat.RGB32Float;
+            GraphicsFormatSupport support = D3D12FormatMapper.MapSupport(
+                format, data.Support1, data.Support2, asVertex);
+            GraphicsSampleCountFlags samples = QuerySampleCounts(device, dxgiFormat);
+            if (samples != GraphicsSampleCountFlags.None && support != GraphicsFormatSupport.None)
+                formats.Add(new GraphicsFormatCapabilities(format, support, samples));
+        }
+
+        return new GraphicsDeviceCapabilities(
+            features.SupportedFeatures,
+            features.QueueCapabilities,
+            D3D12CapabilityMapper.CreateLimits(features),
+            CollectionsMarshal.AsSpan(formats),
+            features.SupportedDescriptorIndexing);
+    }
+
+    private static GraphicsQueueCapabilities QueryQueueCapabilities(ID3D12Device* device)
+    {
+        GraphicsQueueCapabilities queues = GraphicsQueueCapabilities.None;
+        if (SupportsCommandListType(device, CommandListType.Direct))
+            queues |= GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present;
+        if (SupportsCommandListType(device, CommandListType.Compute))
+            queues |= GraphicsQueueCapabilities.Compute;
+        if (SupportsCommandListType(device, CommandListType.Copy))
+            queues |= GraphicsQueueCapabilities.Copy;
+        return queues;
+    }
+
+    private static bool SupportsCommandListType(ID3D12Device* device, CommandListType type)
+    {
+        FeatureDataCommandQueuePriority data = new() { CommandListType = type, Priority = 0 };
+        return TryQuery(device, Feature.CommandQueuePriority, ref data,
+                   $"ID3D12Device::CheckFeatureSupport(COMMAND_QUEUE_PRIORITY, {type}, NORMAL)") &&
+               data.PriorityForTypeIsSupported;
+    }
+
+    private static GraphicsSampleCountFlags QuerySampleCounts(ID3D12Device* device, Format format)
+    {
+        uint supported = 0;
+        ReadOnlySpan<uint> candidates = [1, 2, 4, 8, 16, 32, 64];
+        foreach (uint sampleCount in candidates)
+        {
+            FeatureDataMultisampleQualityLevels data = new()
+            {
+                Format = format,
+                SampleCount = sampleCount,
+                Flags = MultisampleQualityLevelFlags.None
+            };
+            int result = device->CheckFeatureSupport(
+                Feature.MultisampleQualityLevels, &data,
+                (uint)sizeof(FeatureDataMultisampleQualityLevels));
+            if (result < 0)
+            {
+                // E_FAIL is treated as unsupported only for this optional per-format/sample query.
+                if (IsOptionalSampleCountQueryUnsupported(result))
+                    continue;
+                D3D12HResult.ThrowIfFailed(result,
+                    $"ID3D12Device::CheckFeatureSupport(MULTISAMPLE_QUALITY_LEVELS, {format}, {sampleCount})");
+            }
+            if (data.NumQualityLevels > 0)
+                supported |= sampleCount;
+        }
+        return D3D12FormatMapper.MapSampleCounts(supported);
+    }
+
+    internal static bool IsOptionalSampleCountQueryUnsupported(int hresult) =>
+        hresult == EInvalidArg || hresult == EFail || hresult == DxgiErrorUnsupported;
+
+    private static void QueryRequired<T>(ID3D12Device* device, Feature feature, ref T data, string operation)
+        where T : unmanaged
+    {
+        if (!TryQuery(device, feature, ref data, operation))
+            throw new GraphicsException($"The D3D12 device did not answer required capability query '{operation}'.");
+    }
+
+    private static bool TryQuery<T>(ID3D12Device* device, Feature feature, ref T data, string operation)
+        where T : unmanaged
+    {
+        T local = data;
+        int result = device->CheckFeatureSupport(feature, &local, (uint)sizeof(T));
+        if (result >= 0)
+        {
+            data = local;
+            return true;
+        }
+        if (result == EInvalidArg)
+            return false;
+        D3D12HResult.ThrowIfFailed(result, operation);
+        return false;
+    }
+}

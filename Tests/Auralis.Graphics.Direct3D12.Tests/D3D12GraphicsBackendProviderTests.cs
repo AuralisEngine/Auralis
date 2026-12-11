@@ -11,18 +11,14 @@ public sealed class D3D12GraphicsBackendProviderTests
     [Fact]
     public void ProviderIdentifiesTheDirect3D12Backend()
     {
-        D3D12GraphicsBackendProvider provider = new(
-            D3D12RuntimeAvailability.Evaluate(true, true, true));
-
+        D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(true, true, true));
         Assert.Equal(GraphicsBackend.Direct3D12, provider.Backend);
     }
 
     [Fact]
     public void ProviderAvailabilityReflectsBothNativeRuntimeLibraries()
     {
-        D3D12GraphicsBackendProvider provider = new(
-            D3D12RuntimeAvailability.Evaluate(true, true, false));
-
+        D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(true, true, false));
         Assert.False(provider.IsAvailable);
         Assert.Contains("d3d12.dll", provider.UnavailableReason!);
     }
@@ -30,11 +26,9 @@ public sealed class D3D12GraphicsBackendProviderTests
     [Fact]
     public async Task AdapterEnumerationRejectsPreCancelledRequests()
     {
-        D3D12GraphicsBackendProvider provider = new(
-            D3D12RuntimeAvailability.Evaluate(true, true, true));
+        D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(true, true, true));
         using CancellationTokenSource cancellation = new();
         cancellation.Cancel();
-
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await provider.EnumerateAdaptersAsync(cancellation.Token));
     }
@@ -42,28 +36,29 @@ public sealed class D3D12GraphicsBackendProviderTests
     [Fact]
     public async Task AdapterEnumerationReportsUnavailableRuntime()
     {
-        D3D12GraphicsBackendProvider provider = new(
-            D3D12RuntimeAvailability.Evaluate(false, false, false));
-
+        D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(false, false, false));
         GraphicsBackendUnavailableException exception =
             await Assert.ThrowsAsync<GraphicsBackendUnavailableException>(async () =>
                 await provider.EnumerateAdaptersAsync());
-
         Assert.Equal(GraphicsBackend.Direct3D12, exception.Backend);
         Assert.Contains("only on Windows", exception.Message);
     }
 
     [Fact]
-    public async Task DeviceCreationDoesNotReturnPartiallyInitializedDevice()
+    public async Task DeviceCreationRejectsOtherBackendBeforeNativeCalls()
     {
-        D3D12GraphicsBackendProvider provider = new(
-            D3D12RuntimeAvailability.Evaluate(true, true, true));
+        D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(true, true, true));
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await provider.CreateDeviceAsync(new GraphicsDeviceOptions { Backend = GraphicsBackend.Vulkan }));
+    }
 
-        GraphicsBackendUnavailableException exception =
-            await Assert.ThrowsAsync<GraphicsBackendUnavailableException>(async () =>
-                await provider.CreateDeviceAsync(
-                    new GraphicsDeviceOptions { Backend = GraphicsBackend.Direct3D12 }));
-
-        Assert.Contains("D3D12-03", exception.Message);
+    [Fact]
+    public async Task DeviceCreationHonorsPreCancelledRequestsBeforeNativeCalls()
+    {
+        D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(true, true, true));
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await provider.CreateDeviceAsync(new GraphicsDeviceOptions { Backend = GraphicsBackend.Direct3D12 }, cancellation.Token));
     }
 }
