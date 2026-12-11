@@ -2,10 +2,22 @@ using System.Runtime.InteropServices;
 
 namespace Auralis.Graphics.Direct3D12.Runtime;
 
+/// <summary>Distinct loader states reported by the Direct3D 12 runtime probe.</summary>
+internal enum D3D12RuntimeState
+{
+    UnsupportedPlatform,
+    MissingDxgi,
+    MissingDirect3D12,
+    Available
+}
+
 /// <summary>Result of the Direct3D 12 runtime-loader availability probe.</summary>
 internal readonly record struct D3D12RuntimeStatus(
-    bool IsAvailable,
-    string? UnavailableReason);
+    D3D12RuntimeState State,
+    string? UnavailableReason)
+{
+    public bool IsAvailable => State == D3D12RuntimeState.Available;
+}
 
 /// <summary>
 /// Checks whether the Windows DXGI and Direct3D 12 system libraries can be loaded from System32.
@@ -42,25 +54,25 @@ internal static class D3D12RuntimeAvailability
         if (!isWindows)
         {
             return new D3D12RuntimeStatus(
-                false,
+                D3D12RuntimeState.UnsupportedPlatform,
                 "The Direct3D 12 backend is available only on Windows.");
         }
 
         if (!hasDxgi)
         {
             return new D3D12RuntimeStatus(
-                false,
+                D3D12RuntimeState.MissingDxgi,
                 "The DXGI system library (dxgi.dll) could not be loaded from System32.");
         }
 
         if (!hasD3D12)
         {
             return new D3D12RuntimeStatus(
-                false,
+                D3D12RuntimeState.MissingDirect3D12,
                 "The Direct3D 12 system library (d3d12.dll) could not be loaded from System32.");
         }
 
-        return new D3D12RuntimeStatus(true, null);
+        return new D3D12RuntimeStatus(D3D12RuntimeState.Available, null);
     }
 
     private static bool CanLoadSystemLibrary(string libraryName)

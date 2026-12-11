@@ -13,6 +13,7 @@ public sealed class D3D12RuntimeAvailabilityTests
             hasDxgi: true,
             hasD3D12: true);
 
+        Assert.Equal(D3D12RuntimeState.UnsupportedPlatform, status.State);
         Assert.False(status.IsAvailable);
         Assert.Equal(
             "The Direct3D 12 backend is available only on Windows.",
@@ -27,6 +28,7 @@ public sealed class D3D12RuntimeAvailabilityTests
             hasDxgi: false,
             hasD3D12: false);
 
+        Assert.Equal(D3D12RuntimeState.MissingDxgi, status.State);
         Assert.False(status.IsAvailable);
         Assert.Equal(
             "The DXGI system library (dxgi.dll) could not be loaded from System32.",
@@ -41,6 +43,7 @@ public sealed class D3D12RuntimeAvailabilityTests
             hasDxgi: true,
             hasD3D12: false);
 
+        Assert.Equal(D3D12RuntimeState.MissingDirect3D12, status.State);
         Assert.False(status.IsAvailable);
         Assert.Equal(
             "The Direct3D 12 system library (d3d12.dll) could not be loaded from System32.",
@@ -55,6 +58,7 @@ public sealed class D3D12RuntimeAvailabilityTests
             hasDxgi: true,
             hasD3D12: true);
 
+        Assert.Equal(D3D12RuntimeState.Available, status.State);
         Assert.True(status.IsAvailable);
         Assert.Null(status.UnavailableReason);
     }

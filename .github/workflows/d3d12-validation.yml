@@ -50,6 +50,28 @@ jobs:
             throw "The backend must directly reference only Silk.NET.Direct3D12/2.23.0 and Silk.NET.DXGI/2.23.0. Actual: $($directReferences -join ', ')"
           }
 
+          $targetProject = [System.IO.Path]::GetFullPath($projectPath)
+          $allProjects = Get-ChildItem -Path . -Recurse -Filter *.csproj -File |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }
+          foreach ($candidate in $allProjects) {
+            if ([System.IO.Path]::GetFullPath($candidate.FullName) -eq $targetProject) { continue }
+            [xml]$candidateXml = Get-Content $candidate.FullName -Raw
+            foreach ($packageNode in $candidateXml.SelectNodes("//PackageReference")) {
+              $include = $packageNode.GetAttribute("Include")
+              if ($include -in @("Silk.NET.Direct3D12", "Silk.NET.DXGI")) {
+                throw "Silk.NET Direct3D 12/DXGI direct package references must remain confined to $projectPath; found '$include' in $($candidate.FullName)."
+              }
+            }
+          }
+
+          $sourceFiles = Get-ChildItem -Path src,Tests -Recurse -File |
+            Where-Object { $_.Extension -in @(".cs", ".csproj", ".props", ".targets") }
+          $forbiddenSource = @($sourceFiles | Select-String -Pattern 'TerraFX\\.Interop\\.(Windows|DirectX)|Vortice\\.(Direct3D12|DXGI)|SharpDX\\.(Direct3D12|DXGI)')
+          if ($forbiddenSource.Count -gt 0) {
+            $forbiddenSource | ForEach-Object { Write-Host $_.ToString() }
+            throw "An alternative native Direct3D 12/DXGI binding reference remains in source or project files."
+          }
+
           $assetsPath = "src/Auralis.Graphics/Auralis.Graphics.Direct3D12/obj/project.assets.json"
           $assets = Get-Content $assetsPath -Raw | ConvertFrom-Json
           $libraries = @($assets.libraries.PSObject.Properties.Name | Sort-Object)
@@ -95,3 +117,13 @@ jobs:
 
       - name: Run common graphics contract tests
         run: dotnet test Tests/Auralis.Graphics.Tests/Auralis.Graphics.Tests.csproj --configuration Release --no-build --no-restore
+
+      - name: Full solution Release build (repository-wide diagnostic)
+        id: full-solution-build
+        continue-on-error: true
+        run: dotnet build Auralis.slnx --configuration Release --no-restore
+
+      - name: Full solution Release tests (repository-wide diagnostic)
+        if: steps.full-solution-build.outcome == 'success'
+        continue-on-error: true
+        run: dotnet test Auralis.slnx --configuration Release --no-build --no-restore
