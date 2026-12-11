@@ -1,7 +1,6 @@
 using System.Runtime.Versioning;
 using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Direct3D12.Devices;
-using Auralis.Graphics.Direct3D12.Runtime;
 using Xunit;
 
 namespace Auralis.Graphics.Direct3D12.Tests;
@@ -9,15 +8,11 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 [SupportedOSPlatform("windows10.0.10240")]
 public sealed class D3D12AdapterEnumerationIntegrationTests
 {
-    [Fact]
+    [D3D12NativeFact]
     public void WindowsEnumerationReturnsUniqueD3D12CapableAdapterIdentities()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
-            return;
-        D3D12RuntimeStatus runtime = D3D12RuntimeAvailability.Probe();
-        if (!runtime.IsAvailable)
-            return;
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters = D3D12AdapterEnumerator.Enumerate(CancellationToken.None);
+ReadOnlyMemory<GraphicsAdapterInfo> adapters = D3D12AdapterEnumerator.Enumerate(CancellationToken.None);
+        Assert.NotEmpty(adapters.ToArray());
         ReadOnlySpan<GraphicsAdapterInfo> span = adapters.Span;
         for (int i = 0; i < span.Length; i++)
         {

@@ -2,7 +2,6 @@ using System.Runtime.Versioning;
 using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Devices;
 using Auralis.Graphics.Direct3D12.Devices;
-using Auralis.Graphics.Direct3D12.Runtime;
 using Xunit;
 
 namespace Auralis.Graphics.Direct3D12.Tests;
@@ -10,17 +9,10 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 [SupportedOSPlatform("windows10.0.10240")]
 public sealed class D3D12DeviceCreationIntegrationTests
 {
-    [Fact]
+    [D3D12NativeFact]
     public async Task WindowsProviderCreatesAndDisposesARealD3D12Device()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
-            return;
-
-        D3D12RuntimeStatus runtime = D3D12RuntimeAvailability.Probe();
-        if (!runtime.IsAvailable)
-            return;
-
-        D3D12GraphicsBackendProvider provider = new();
+D3D12GraphicsBackendProvider provider = new();
         ReadOnlyMemory<GraphicsAdapterInfo> adapters = await provider.EnumerateAdaptersAsync();
         Assert.NotEmpty(adapters.ToArray());
 
@@ -72,13 +64,10 @@ public sealed class D3D12DeviceCreationIntegrationTests
         Assert.Equal(1, disposedTransitions);
     }
 
-    [Fact]
+    [D3D12WarpFact]
     public async Task WarpDeviceCanBeCreatedWhenDxgiExposesIt()
     {
-        D3D12RuntimeStatus runtime = D3D12RuntimeAvailability.Probe();
-        if (!runtime.IsAvailable)
-            return;
-        D3D12GraphicsBackendProvider provider = new();
+D3D12GraphicsBackendProvider provider = new();
         ReadOnlyMemory<GraphicsAdapterInfo> adapters = await provider.EnumerateAdaptersAsync();
         GraphicsAdapterInfo warp = default;
         bool found = false;
@@ -90,8 +79,7 @@ public sealed class D3D12DeviceCreationIntegrationTests
                 found = true;
                 break;
             }
-        if (!found)
-            return;
+        Assert.True(found, "The D3D12WarpFact prerequisite check found WARP, but adapter discovery no longer reports it.");
         using IGraphicsDevice device = await provider.CreateDeviceAsync(new GraphicsDeviceOptions
         {
             Backend = GraphicsBackend.Direct3D12,
@@ -104,17 +92,10 @@ public sealed class D3D12DeviceCreationIntegrationTests
         // WARP validates software-device execution, not advanced physical GPU features.
     }
 
-    [Fact]
+    [D3D12NativeFact]
     public async Task RequiredUnsupportedFeatureIsRejectedDuringCreation()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
-            return;
-
-        D3D12RuntimeStatus runtime = D3D12RuntimeAvailability.Probe();
-        if (!runtime.IsAvailable)
-            return;
-
-        D3D12GraphicsBackendProvider provider = new();
+D3D12GraphicsBackendProvider provider = new();
         ReadOnlyMemory<GraphicsAdapterInfo> adapters = await provider.EnumerateAdaptersAsync();
         Assert.NotEmpty(adapters.ToArray());
         GraphicsAdapterId adapterId = adapters.Span[0].Id;

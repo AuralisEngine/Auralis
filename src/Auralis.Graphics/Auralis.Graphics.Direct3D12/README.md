@@ -40,7 +40,7 @@ The generated `AdapterDesc1` provides the description, vendor/device IDs, dedica
 
 ## Adapter discovery
 
-`D3D12GraphicsBackendProvider` implements `IGraphicsBackendProvider`. It creates a DXGI factory, enumerates `IDXGIAdapter1` objects, queries `IDXGIFactory4` when available and discovers WARP separately where supported. Software and remote DXGI flags map to software/virtual adapter classes. The backend does not guess whether an ordinary hardware adapter is integrated or discrete because `DXGI_ADAPTER_DESC1` does not provide that classification.
+`D3D12GraphicsBackendProvider` implements `IGraphicsBackendProvider`. It creates a DXGI factory, enumerates `IDXGIAdapter1` objects, queries `IDXGIFactory4` when available and discovers WARP separately where supported. `DXGI_ADAPTER_FLAG_SOFTWARE` is the only reliable classification bit in `DXGI_ADAPTER_DESC1`. `DXGI_ADAPTER_FLAG_REMOTE` is reserved and always zero; this descriptor cannot reliably identify remote adapters. Non-software adapters remain `Unknown` rather than being guessed as integrated, discrete or virtual. The backend does not guess whether an ordinary hardware adapter is integrated or discrete because `DXGI_ADAPTER_DESC1` does not provide that classification.
 
 Each candidate is checked for D3D12 feature-level 11.0 support using the native `D3D12.CreateDevice` support-test form with a null output pointer. Adapter enumeration therefore does not create or retain hidden logical devices. Optional Factory4/WARP support has a genuine fallback to ordinary Factory1 enumeration. Unexpected HRESULTs retain the failing operation and native code.
 
@@ -55,26 +55,30 @@ Device creation reacquires the selected adapter, configures requested debug faci
 Capabilities are obtained from native queries rather than being inferred from the backend identity. The current query path covers:
 
 - D3D12 feature levels 11.0 through 12.2.
-- Shader model 6.0 with a 5.1 fallback.
-- Root-signature version 1.2 with a 1.0 fallback.
+- Shader models are queried from 6.9 down through 6.0 and 5.1. The runtime returns the highest supported version not above the requested candidate; only `E_INVALIDARG` advances to the next candidate, while unexpected HRESULTs remain fatal and diagnostic.
+- Root-signature versions are queried in the complete descending sequence 1.2, 1.1, then 1.0.
 - D3D12 Options2/3/5/6/7, including resource-binding, tiled-resource, conservative-rasterization, ray-tracing, VRS and mesh-shader tiers.
-- GPU virtual-address width.
-- Direct, compute and copy command-list queue support.
+- Both `MaxGPUVirtualAddressBitsPerResource` and `MaxGPUVirtualAddressBitsPerProcess`. The common `MaxBufferSizeInBytes` limit uses the conservative minimum of the two known widths for ordinary resources; unknown/invalid widths are not shifted.
+- Direct, compute and copy queue creation availability, verified by creating and immediately releasing a temporary native queue.
 - Per-format usage support and multisample quality levels.
 
-Queue feature bits are emitted only when the corresponding native command-queue query reports support. Descriptor-indexing mapping is conservative: tier 2+ enables only the variable descriptor-count behavior represented by the common contract; partially-bound and update-after-bind capabilities are not claimed.
+Queue feature bits are emitted only after `ID3D12Device::CreateCommandQueue` successfully creates the respective logical queue type. This does not claim a dedicated physical engine or concurrent execution. The direct-queue bit is the coarse device-level present candidate; actual surface compatibility remains a presentation-surface query. The backend does not infer queue creation from `COMMAND_QUEUE_PRIORITY`, which only reports whether a priority is supported. Descriptor-indexing mapping is conservative: tier 2+ enables only the variable descriptor-count behavior represented by the common contract; partially-bound and update-after-bind capabilities are not claimed.
 
-Multisample queries test only the valid power-of-two sample counts **1, 2, 4, 8, 16 and 32**. The D3D12 API constant `D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT` is 32; greater counts are invalid and are never passed to `CheckFeatureSupport`. A sample count is advertised only when its native query succeeds and reports a non-zero quality-level count. A successful response with zero quality levels means that particular format/sample-count pair is unsupported. `E_INVALIDARG` and `DXGI_ERROR_UNSUPPORTED` are treated as unsupported only for this optional per-format query. `E_FAIL` and all other unexpected failures preserve the operation and HRESULT diagnostic; they are not globally swallowed.
+Multisample queries test only the valid power-of-two sample counts **1, 2, 4, 8, 16 and 32**. The D3D12 API constant `D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT` is 32; greater counts are invalid and are never passed to `CheckFeatureSupport`. A sample count is advertised only when its native query succeeds and reports a non-zero quality-level count. A format's independently verified non-MSAA usage support is retained even when its multisample query returns no quality levels. A successful response with zero quality levels means that particular format/sample-count pair is unsupported. `E_INVALIDARG` and `DXGI_ERROR_UNSUPPORTED` are treated as unsupported only for this optional per-format query. `E_FAIL` and all other unexpected failures preserve the operation and HRESULT diagnostic; they are not globally swallowed.
 
-The concrete device exposes caller-requested, queried-supported and enabled feature bits separately. For the D3D12 features currently represented, there is no separate per-device enable step after device creation, so the enabled set equals the positively queried supported set. Unsupported required features, queues or descriptor-indexing semantics raise their corresponding common graphics exceptions before the device is returned. API-guaranteed limits are mapped from the D3D12 contract; the GPU-VA-dependent limit uses the native queried width.
+The concrete device exposes caller-requested, queried-supported and enabled feature bits separately. D3D12 has no separate per-device enable step for the queried feature tiers in this initialization path, so the enabled snapshot equals the positively queried supported snapshot; the enabled feature set is not a claim that later roadmap command/resource implementations already exist. Unsupported required features, queues or descriptor-indexing semantics raise their corresponding common graphics exceptions before the device is returned. API-guaranteed limits are mapped from the D3D12 contract; the GPU-VA-dependent limit uses the native queried width.
 
 ## Debug facilities
 
-A process-wide lock serializes debug configuration and creation of the first logical device. The debug layer and GPU-based validation are initialized before device creation when requested. Debug interface references are released exactly once. If a requested debug facility is unavailable, creation fails with operation-specific HRESULT diagnostics rather than silently ignoring the request. Debug configuration cannot be changed after the first logical device has been created.
+The host/application must request debug configuration before **any** D3D12 device is created in the process, including devices created by other libraries. Auralis cannot reliably detect device creation performed by unrelated components. Its process-wide lock serializes only Auralis's own debug configuration and first Auralis logical-device creation, and its `_deviceCreated` state records only devices created through this backend. The lock is not a process-wide COM/device registry.
+
+Repeated compatible requests are idempotent. A request to newly enable the debug layer or GPU-based validation after an Auralis device has been created fails clearly; already enabled facilities are not reconfigured or disabled. Conflicting late requests fail instead of being reported as successful.
+
+A process-wide lock serializes debug configuration and creation of the first logical device. The debug layer and GPU-based validation are initialized before device creation when requested. A missing `ID3D12Debug`/`ID3D12Debug1` interface or failed initialization HRESULT is surfaced; a partial successful debug-layer enable is retained, and later compatible requests may proceed before device creation. Debug interface references are released exactly once. If a requested debug facility is unavailable, creation fails with operation-specific HRESULT diagnostics rather than silently ignoring the request. Debug configuration cannot be changed after the first logical device has been created.
 
 ## Device health
 
-`D3D12GraphicsDevice` implements `IGraphicsDeviceHealth` with operational, lost and disposed states. Health polling calls `ID3D12Device.GetDeviceRemovedReason()`, records the HRESULT, and raises status-change notifications. The lifecycle lock protects native calls from concurrent disposal. Disposal clears the stored pointer, releases the native device exactly once, disposes its Silk.NET API loader context and is idempotent. Detection is polling-based; automatic device recovery is not implemented.
+`D3D12GraphicsDevice` implements `IGraphicsDeviceHealth` with operational, lost and disposed states. Health polling calls `ID3D12Device.GetDeviceRemovedReason()`, records the HRESULT, and raises status-change notifications outside the lifecycle lock. The lifecycle lock protects native calls from concurrent disposal. Disposal clears the stored pointer, releases the native device exactly once, disposes its Silk.NET API loader context and is idempotent. Detection is polling-based; automatic device recovery is not implemented.
 
 ## COM ownership and lifetime
 
@@ -83,12 +87,16 @@ Silk.NET 2.23.0's `ComPtr<T>.Dispose()` calls `Release()` but does not clear its
 Auralis uses explicit raw COM pointers and controlled ownership:
 - Every acquired factory, adapter, debug interface and logical-device reference has one defined release path.
 - Failed native calls that leave a non-null output pointer still release that pointer.
-- The adapter lease is a reference type that owns one adapter reference and retains the DXGI loader context until release.
+- The adapter lease is a reference type that owns one adapter reference and retains the DXGI loader context until release. Its device-creation operation holds the lease gate for the native call; disposal clears ownership only after that call exits, so no raw adapter pointer escapes the lease.
 - The provider owns partial device initialization and transfers the device pointer and D3D12 loader context only after successful construction.
 - Health queries and disposal synchronize so a native call cannot race pointer release.
 - No finalizers or `SafeHandle` shortcuts are introduced.
 
 Native objects referenced by submitted GPU work must ultimately be retained until the relevant queue completion point. Queue submission, deferred destruction and the associated lifetime guarantees are part of the later synchronization/resource roadmap.
+
+The common polygon-mode contract distinguishes `Fill`, `Line`, and `Point`. D3D12 exposes solid and wireframe fill modes but no point-polygon fill mode; this backend therefore advertises `FillModeNonSolid` for line mode only and does not advertise the separate `FillModePoint` capability. A point-mode pipeline is rejected by common pipeline validation rather than silently mapped to wireframe.
+
+DXR triangle acceleration-structure vertex support is restricted by native ray-tracing tier and exact format: tier 1.0 supports the listed 16/32-bit floating-point and 16-bit SNORM formats; tier 1.1 and later add the specified 8-bit/16-bit UNORM and SNORM formats. An exact common enum alone is not sufficient; the native format-support query must also report vertex-buffer support.
 
 ## Shader and rendering boundaries
 
