@@ -361,7 +361,7 @@ internal static unsafe class D3D12AdapterEnumerator
     private static void Release<T>(T* value) where T : unmanaged
     {
         if (value != null)
-            ((IUnknown*)value)->Release();
+            ((IUnknown*)(void*)value)->Release();
     }
 }
 
@@ -377,7 +377,8 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
     internal D3D12AdapterLease(DXGIApi dxgi, IDXGIAdapter1* adapter)
     {
         ArgumentNullException.ThrowIfNull(dxgi);
-        ArgumentNullException.ThrowIfNull((void*)adapter);
+        if (adapter == null)
+            throw new ArgumentNullException(nameof(adapter));
         _dxgi = dxgi;
         _adapterHandle = (nint)adapter;
     }
