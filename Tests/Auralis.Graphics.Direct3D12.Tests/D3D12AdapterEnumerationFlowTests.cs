@@ -86,6 +86,28 @@ public sealed class D3D12AdapterEnumerationFlowTests
     }
 
     [Fact]
+    public void DuplicateLuidAdaptersAreSuppressedAndBothEnumerationReferencesAreReleased()
+    {
+        FakeNativeApi native = new();
+        native.AddHardware(0, (0, (nint)0x4141));
+        native.AddHardware(1, (0, (nint)0x4242));
+        native.AddHardware(2, (NotFound, 0));
+        D3D12AdapterDescriptor duplicate = Descriptor("Same adapter LUID", 0x4142);
+        native.Describe(0x4141, duplicate);
+        native.Describe(0x4242, duplicate);
+
+        using D3D12AdapterEnumerationOperations operations = native.CreateOperations();
+        ReadOnlyMemory<GraphicsAdapterInfo> adapters =
+            D3D12AdapterEnumerationFlow.Enumerate(operations, CancellationToken.None);
+
+        Assert.Single(adapters.ToArray());
+        operations.Dispose();
+        native.AssertReleasedExactlyOnce(0x4141);
+        native.AssertReleasedExactlyOnce(0x4242);
+        Assert.Equal(1, native.FactoryReleaseCount);
+    }
+
+    [Fact]
     public void NotFoundWithNonNullOutputReleasesTheOutputExactlyOnce()
     {
         FakeNativeApi native = new();
@@ -212,6 +234,33 @@ public sealed class D3D12AdapterEnumerationFlowTests
         Assert.Equal(1, native.D3D12LoaderReleaseCount);
         Assert.Equal(1, native.DxgiLoaderReleaseCount);
         native.AssertReleasedExactlyOnce(0xB0B0);
+    }
+
+    [Fact]
+    public void WarpEnumerationDoesNotTreatNoInterfaceAsOptionalAbsence()
+    {
+        FakeNativeApi native = new() { HasWarp = true, WarpResult = (unchecked((int)0x80004002), (nint)0xC0C0) };
+        using D3D12AdapterEnumerationOperations operations = native.CreateOperations();
+
+        D3D12NativeException exception = Assert.Throws<D3D12NativeException>(() =>
+            D3D12AdapterEnumerationFlow.TryEnumerateWarpAdapter(
+                operations, out _, CancellationToken.None));
+
+        Assert.Contains("EnumWarpAdapter", exception.Operation);
+        Assert.Equal(unchecked((int)0x80004002), exception.HResultCode);
+        native.AssertReleasedExactlyOnce(0xC0C0);
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x887A0004))]
+    [InlineData(unchecked((int)0x887A0002))]
+    public void WarpEnumerationTreatsDocumentedUnavailableResultsAsAbsence(int hresult)
+    {
+        FakeNativeApi native = new() { HasWarp = true, WarpResult = (hresult, 0) };
+        using D3D12AdapterEnumerationOperations operations = native.CreateOperations();
+
+        Assert.False(D3D12AdapterEnumerationFlow.TryEnumerateWarpAdapter(
+            operations, out _, CancellationToken.None));
     }
 
     [Fact]

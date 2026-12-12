@@ -11,7 +11,6 @@ internal static class D3D12AdapterEnumerationFlow
 {
     private const int DxgiErrorNotFound = unchecked((int)0x887A0002);
     private const int DxgiErrorUnsupported = unchecked((int)0x887A0004);
-    private const int ENoInterface = unchecked((int)0x80004002);
 
     internal static ReadOnlyMemory<GraphicsAdapterInfo> Enumerate(
         D3D12AdapterEnumerationOperations operations,
@@ -57,7 +56,7 @@ internal static class D3D12AdapterEnumerationFlow
 
             if (result < 0)
             {
-                if (!IsOptionalInterfaceUnavailable(result))
+                if (!IsOptionalWarpAdapterUnavailable(result))
                     D3D12HResult.ThrowIfFailed(result, "IDXGIFactory4::EnumWarpAdapter");
             }
             else
@@ -96,7 +95,7 @@ internal static class D3D12AdapterEnumerationFlow
 
         if (result < 0)
         {
-            if (IsOptionalInterfaceUnavailable(result))
+            if (IsOptionalWarpAdapterUnavailable(result))
                 return false;
             D3D12HResult.ThrowIfFailed(result, "IDXGIFactory4::EnumWarpAdapter");
         }
@@ -161,7 +160,7 @@ internal static class D3D12AdapterEnumerationFlow
 
             if (result < 0)
             {
-                if (!IsOptionalInterfaceUnavailable(result))
+                if (!IsOptionalWarpAdapterUnavailable(result))
                     D3D12HResult.ThrowIfFailed(result, "IDXGIFactory4::EnumWarpAdapter");
             }
             else
@@ -199,8 +198,10 @@ internal static class D3D12AdapterEnumerationFlow
                 $"{operation} no longer supports Direct3D 12 feature level 11.0.");
     }
 
-    private static bool IsOptionalInterfaceUnavailable(int result) =>
-        result == DxgiErrorUnsupported || result == DxgiErrorNotFound || result == ENoInterface;
+    // EnumWarpAdapter is already being called on an acquired IDXGIFactory4. E_NOINTERFACE
+    // is meaningful for QueryInterface, not for this method with the valid IDXGIAdapter1 IID.
+    private static bool IsOptionalWarpAdapterUnavailable(int result) =>
+        result == DxgiErrorUnsupported || result == DxgiErrorNotFound;
 
     private static void AddUnique(List<GraphicsAdapterInfo> adapters, in GraphicsAdapterInfo candidate)
     {

@@ -15,9 +15,7 @@ namespace Auralis.Graphics.Direct3D12.Devices;
 internal static unsafe class D3D12AdapterEnumerator
 {
     private const int DxgiErrorNotFound = unchecked((int)0x887A0002);
-    private const int DxgiErrorUnsupported = unchecked((int)0x887A0004);
     private const int ENoInterface = unchecked((int)0x80004002);
-    private const int EInvalidArg = unchecked((int)0x80070057);
 
     public static ReadOnlyMemory<GraphicsAdapterInfo> Enumerate(CancellationToken cancellationToken)
     {
@@ -181,12 +179,8 @@ internal static unsafe class D3D12AdapterEnumerator
     {
         Guid deviceIid = ID3D12Device.Guid;
         int result = d3d12.CreateDevice((IUnknown*)adapter, D3DFeatureLevel.Level110, &deviceIid, null);
-        if (result >= 0)
-            return true;
-        if (result == EInvalidArg || result == DxgiErrorUnsupported || result == ENoInterface)
-            return false;
-        D3D12HResult.ThrowIfFailed(result, $"D3D12CreateDevice support probe for {operation}");
-        return false;
+        return D3D12AdapterSupportProbe.IsSupported(
+            result, $"D3D12CreateDevice support probe for {operation}");
     }
 
     private static void Release<T>(T* value) where T : unmanaged

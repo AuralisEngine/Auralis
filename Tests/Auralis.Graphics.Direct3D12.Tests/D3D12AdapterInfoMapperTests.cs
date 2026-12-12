@@ -66,4 +66,28 @@ public sealed class D3D12AdapterInfoMapperTests
 
     private static GraphicsAdapterInfo Create(uint flags = 0, string? name = "Test Adapter") =>
         D3D12AdapterInfoMapper.Create(new D3D12AdapterDescriptor(name, 1, 2, 1024, 1, 0, flags));
+
+    [Fact]
+    public void BothLuidHalvesArePreservedInAdapterIdentity()
+    {
+        GraphicsAdapterId id = D3D12AdapterInfoMapper.CreateAdapterId(0x89ABCDEF, unchecked((int)0xFEDCBA98));
+        Assert.Equal(0x4433443132414450UL, id.High);
+        Assert.Equal(0xFEDCBA9889ABCDEFUL, id.Low);
+    }
+
+    [Fact]
+    public void AdapterIdentityDoesNotDependOnEnumerationOrder()
+    {
+        D3D12AdapterDescriptor first = new("First", 1, 2, 1024, 0x11223344, unchecked((int)0x55667788), 0);
+        D3D12AdapterDescriptor second = new("Second", 3, 4, 2048, 0xAABBCCDD, unchecked((int)0x10203040), 0);
+
+        GraphicsAdapterId firstForward = D3D12AdapterInfoMapper.Create(first).Id;
+        GraphicsAdapterId secondForward = D3D12AdapterInfoMapper.Create(second).Id;
+        GraphicsAdapterId secondReverse = D3D12AdapterInfoMapper.Create(second).Id;
+        GraphicsAdapterId firstReverse = D3D12AdapterInfoMapper.Create(first).Id;
+
+        Assert.Equal(firstForward, firstReverse);
+        Assert.Equal(secondForward, secondReverse);
+        Assert.NotEqual(firstForward, secondForward);
+    }
 }
