@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Direct3D12.Devices;
 using Xunit;
+using D3D12Api = Silk.NET.Direct3D12.D3D12;
 
 namespace Auralis.Graphics.Direct3D12.Tests;
 
@@ -24,6 +25,20 @@ public sealed class D3D12AdapterEnumerationIntegrationTests
             for (int previous = 0; previous < i; previous++)
                 Assert.NotEqual(span[previous].Id, span[i].Id);
         }
+    }
+
+    [D3D12NativeFact]
+    public void StaleAdapterIdentifierIsRejectedAfterReacquisitionEnumeration()
+    {
+        D3D12NativeTestPrerequisites.RequireAvailableAdapters();
+        using D3D12Api d3d12 = D3D12Api.GetApi();
+        GraphicsAdapterId staleId = new(0xBAD0BAD0BAD0BAD0UL, 0x123456789ABCDEF0UL);
+
+        GraphicsBackendUnavailableException exception = Assert.Throws<GraphicsBackendUnavailableException>(
+            () => D3D12AdapterEnumerator.AcquireAdapter(
+                staleId, d3d12, TestContext.Current.CancellationToken));
+
+        Assert.Equal(GraphicsBackend.Direct3D12, exception.Backend);
     }
 
     [D3D12NativeFact]
