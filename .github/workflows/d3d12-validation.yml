@@ -135,6 +135,30 @@ jobs:
         run: dotnet build Auralis.slnx --configuration Release --no-restore
 
       - name: Full solution Release tests (repository-wide diagnostic)
+        id: full-solution-test
         if: steps.full-solution-build.outcome == 'success'
         continue-on-error: true
         run: dotnet test Auralis.slnx --configuration Release --no-build --no-restore
+
+      - name: Report full-solution diagnostic status
+        if: always()
+        shell: pwsh
+        run: |
+          $buildOutcome = "${{ steps.full-solution-build.outcome }}"
+          $testOutcome = "${{ steps.full-solution-test.outcome }}"
+          if ($buildOutcome -eq "failure") {
+            "### Full-solution Release diagnostic: BUILD FAILED" >> $env:GITHUB_STEP_SUMMARY
+            "Full-solution tests: NOT RUN because the repository-wide Release build failed." >> $env:GITHUB_STEP_SUMMARY
+            "The backend-specific build and test jobs are reported separately. Inspect the preceding diagnostic step for the repository-wide compiler error." >> $env:GITHUB_STEP_SUMMARY
+          } elseif ($buildOutcome -eq "skipped") {
+            "### Full-solution Release diagnostic: NOT RUN" >> $env:GITHUB_STEP_SUMMARY
+            "The repository-wide build was skipped because an earlier backend validation step did not succeed." >> $env:GITHUB_STEP_SUMMARY
+          } elseif ($testOutcome -eq "failure") {
+            "### Full-solution Release diagnostic: TESTS FAILED" >> $env:GITHUB_STEP_SUMMARY
+            "The repository-wide build succeeded, but the full-solution test step failed. Inspect its logs." >> $env:GITHUB_STEP_SUMMARY
+          } elseif ($testOutcome -eq "skipped") {
+            "### Full-solution Release diagnostic: TESTS NOT RUN" >> $env:GITHUB_STEP_SUMMARY
+            "The full-solution build completed, but the full-solution test step did not run." >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "### Full-solution Release diagnostic: PASSED" >> $env:GITHUB_STEP_SUMMARY
+          }
