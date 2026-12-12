@@ -391,6 +391,8 @@ internal static unsafe class D3D12AdapterEnumerator
 internal sealed unsafe class D3D12AdapterLease : IDisposable
 {
     private readonly object _gate = new();
+    private readonly Action<nint>? _releaseAdapterOverride;
+    private readonly Action? _disposeDxgiOverride;
     private DXGIApi? _dxgi;
     private IDXGIAdapter1* _adapter;
 
@@ -401,6 +403,18 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
             throw new ArgumentNullException(nameof(adapter));
         _dxgi = dxgi;
         _adapter = adapter;
+    }
+
+    /// <summary>Test seam for deterministic adapter-reference and loader lifetime assertions.</summary>
+    internal D3D12AdapterLease(nint adapter, Action<nint> releaseAdapter, Action disposeDxgi)
+    {
+        if (adapter == 0)
+            throw new ArgumentOutOfRangeException(nameof(adapter));
+        ArgumentNullException.ThrowIfNull(releaseAdapter);
+        ArgumentNullException.ThrowIfNull(disposeDxgi);
+        _adapter = (IDXGIAdapter1*)adapter;
+        _releaseAdapterOverride = releaseAdapter;
+        _disposeDxgiOverride = disposeDxgi;
     }
 
     /// <summary>
@@ -431,14 +445,25 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
             _dxgi = null;
         }
 
+        if (adapter == null && dxgi == null)
+            return;
+
         try
         {
             if (adapter != null)
-                ((IUnknown*)adapter)->Release();
+            {
+                if (_releaseAdapterOverride is not null)
+                    _releaseAdapterOverride((nint)adapter);
+                else
+                    ((IUnknown*)adapter)->Release();
+            }
         }
         finally
         {
-            dxgi?.Dispose();
+            if (dxgi is not null)
+                dxgi.Dispose();
+            else
+                _disposeDxgiOverride?.Invoke();
         }
     }
 }
