@@ -94,7 +94,6 @@ public sealed class D3D12CapabilityMapperTests
     }
 
     [Fact]
-    [Fact]
     public void DescriptorIndexingTierThreeAddsPartiallyBoundButNotUpdateAfterBind()
     {
         D3D12FeatureSnapshot snapshot = CreateSnapshot(resourceBindingTier: 3);
