@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Direct3D12.Devices;
 using Auralis.Graphics.Direct3D12.Runtime;
