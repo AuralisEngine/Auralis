@@ -53,8 +53,7 @@ internal static class D3D12CapabilityMapper
             GraphicsFeature.MultiDrawIndirect |
             GraphicsFeature.TimestampQueries |
             GraphicsFeature.SamplerAnisotropy |
-            GraphicsFeature.MultiViewport |
-            GraphicsFeature.FillModeNonSolid;
+            GraphicsFeature.MultiViewport;
 
         if ((snapshot.QueueCapabilities & GraphicsQueueCapabilities.Compute) != 0)
             features |= GraphicsFeature.SeparateComputeQueue;
@@ -105,28 +104,19 @@ internal static class D3D12CapabilityMapper
             ZeroVariableDescriptorCount: false);
     }
 
+    // D3D12 GPU virtual-address widths constrain different allocation models (reserved
+    // resources use the per-resource width; committed resources use the per-process width).
+    // Neither field is an exact common maximum buffer-resource byte size, so the common
+    // MaxBufferSizeInBytes value remains zero (unreported) until it can be derived safely.
     /// <summary>
-    /// The common buffer-size limit cannot distinguish committed-resource per-process limits
-    /// from reserved-resource per-resource limits. Report it only when both native values are valid.
+    /// Maps feature-level 11.0 guaranteed D3D12 limits and conservative root-signature/alignment
+    /// bounds. Zero means the common contract cannot express the exact native limit, notably
+    /// MaxBufferSizeInBytes which cannot collapse reserved and committed GPUVA constraints.
     /// </summary>
-    internal static uint GetEffectiveGpuVirtualAddressBits(uint perResourceBits, uint perProcessBits)
-    {
-        if (perResourceBits is 0 or >= 64 || perProcessBits is 0 or >= 64)
-            return 0;
-        return Math.Min(perResourceBits, perProcessBits);
-    }
-
     public static GraphicsDeviceLimits CreateLimits(in D3D12FeatureSnapshot snapshot)
     {
-        uint effectiveGpuVirtualAddressBits = GetEffectiveGpuVirtualAddressBits(
-            snapshot.MaxGpuVirtualAddressBitsPerResource,
-            snapshot.MaxGpuVirtualAddressBitsPerProcess);
-        ulong maxBufferSize = effectiveGpuVirtualAddressBits == 0
-            ? 0
-            : 1UL << (int)effectiveGpuVirtualAddressBits;
-
         return new GraphicsDeviceLimits(
-            MaxBufferSizeInBytes: maxBufferSize,
+            MaxBufferSizeInBytes: 0,
             MaxTextureDimension1D: 16_384,
             MaxTextureDimension2D: 16_384,
             MaxTextureDimension3D: 2_048,
@@ -141,7 +131,7 @@ internal static class D3D12CapabilityMapper
             MaxSamplerAnisotropy: 16,
             MaxTessellationPatchSize: 32,
             MinUniformBufferOffsetAlignment: 256,
-            MinStorageBufferOffsetAlignment: 4,
+            MinStorageBufferOffsetAlignment: 16,
             MaxCubeTextureDimension: 16_384,
             MaxColorAttachments: 8,
             MaxComputeWorkGroupCountX: 65_535,

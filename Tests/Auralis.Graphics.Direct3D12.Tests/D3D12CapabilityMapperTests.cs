@@ -21,7 +21,7 @@ public sealed class D3D12CapabilityMapperTests
         Assert.True(enabled.HasFlag(GraphicsFeature.TimestampQueries));
         Assert.True(enabled.HasFlag(GraphicsFeature.SamplerAnisotropy));
         Assert.True(enabled.HasFlag(GraphicsFeature.MultiViewport));
-        Assert.True(enabled.HasFlag(GraphicsFeature.FillModeNonSolid));
+        Assert.False(enabled.HasFlag(GraphicsFeature.FillModeNonSolid));
 
         Assert.False(enabled.HasFlag(GraphicsFeature.SeparateComputeQueue));
         Assert.False(enabled.HasFlag(GraphicsFeature.SeparateTransferQueue));
@@ -111,32 +111,22 @@ public sealed class D3D12CapabilityMapperTests
         Assert.False(tierTwo.ZeroVariableDescriptorCount);
     }
 
-    [Fact]
-    public void BufferSizeLimitUsesTheMoreRestrictiveGpuVirtualAddressWidth()
+    [Theory]
+    [InlineData(48u, 48u)]
+    [InlineData(48u, 40u)]
+    [InlineData(40u, 48u)]
+    [InlineData(63u, 63u)]
+    public void GpuVirtualAddressWidthsArePreservedButDoNotInventACommonBufferMaximum(
+        uint perResourceBits,
+        uint perProcessBits)
     {
-        GraphicsDeviceLimits perProcessLimited = D3D12CapabilityMapper.CreateLimits(
-            CreateSnapshot(maxGpuVirtualAddressBits: 48, maxGpuVirtualAddressBitsPerProcess: 40));
-        GraphicsDeviceLimits perResourceLimited = D3D12CapabilityMapper.CreateLimits(
-            CreateSnapshot(maxGpuVirtualAddressBits: 40, maxGpuVirtualAddressBitsPerProcess: 48));
+        D3D12FeatureSnapshot snapshot = CreateSnapshot(
+            maxGpuVirtualAddressBits: perResourceBits,
+            maxGpuVirtualAddressBitsPerProcess: perProcessBits);
 
-        Assert.Equal(1UL << 40, perProcessLimited.MaxBufferSizeInBytes);
-        Assert.Equal(1UL << 40, perResourceLimited.MaxBufferSizeInBytes);
-    }
-
-    [Fact]
-    public void UnknownPerProcessAddressWidthDoesNotOverstateCommonBufferLimit()
-    {
-        GraphicsDeviceLimits limits = D3D12CapabilityMapper.CreateLimits(
-            CreateSnapshot(maxGpuVirtualAddressBits: 48, maxGpuVirtualAddressBitsPerProcess: 0));
-        Assert.Equal(0UL, limits.MaxBufferSizeInBytes);
-    }
-
-    [Fact]
-    public void UnknownPerResourceAddressWidthDoesNotOverstateCommonBufferLimit()
-    {
-        GraphicsDeviceLimits limits = D3D12CapabilityMapper.CreateLimits(
-            CreateSnapshot(maxGpuVirtualAddressBits: 0, maxGpuVirtualAddressBitsPerProcess: 48));
-        Assert.Equal(0UL, limits.MaxBufferSizeInBytes);
+        Assert.Equal(perResourceBits, snapshot.MaxGpuVirtualAddressBitsPerResource);
+        Assert.Equal(perProcessBits, snapshot.MaxGpuVirtualAddressBitsPerProcess);
+        Assert.Equal(0UL, D3D12CapabilityMapper.CreateLimits(snapshot).MaxBufferSizeInBytes);
     }
 
     [Theory]
@@ -146,27 +136,39 @@ public sealed class D3D12CapabilityMapperTests
     [InlineData(48u, 64u)]
     [InlineData(255u, 48u)]
     [InlineData(48u, 255u)]
-    public void InvalidNativeAddressWidthsProduceUnknownCommonLimit(uint resourceBits, uint processBits) =>
-        Assert.Equal(0u, D3D12CapabilityMapper.GetEffectiveGpuVirtualAddressBits(resourceBits, processBits));
-
-    [Fact]
-    public void MaximumValidAddressWidthDoesNotOverflowTheReportedBufferLimit()
+    public void MissingOrInvalidGpuVirtualAddressWidthsDoNotProduceACommonBufferLimit(
+        uint perResourceBits,
+        uint perProcessBits)
     {
-        GraphicsDeviceLimits limits = D3D12CapabilityMapper.CreateLimits(
-            CreateSnapshot(maxGpuVirtualAddressBits: 63, maxGpuVirtualAddressBitsPerProcess: 63));
-        Assert.Equal(1UL << 63, limits.MaxBufferSizeInBytes);
+        D3D12FeatureSnapshot snapshot = CreateSnapshot(
+            maxGpuVirtualAddressBits: perResourceBits,
+            maxGpuVirtualAddressBitsPerProcess: perProcessBits);
+
+        Assert.Equal(perResourceBits, snapshot.MaxGpuVirtualAddressBitsPerResource);
+        Assert.Equal(perProcessBits, snapshot.MaxGpuVirtualAddressBitsPerProcess);
+        Assert.Equal(0UL, D3D12CapabilityMapper.CreateLimits(snapshot).MaxBufferSizeInBytes);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(64)]
-    [InlineData(255)]
-    public void InvalidGpuVirtualAddressWidthIsReportedAsUnknown(uint bits)
+    [Fact]
+    public void UnreportedCommonBufferLimitDoesNotRejectAResourceBasedOnGpuVirtualAddressWidth()
     {
-        GraphicsDeviceLimits limits = D3D12CapabilityMapper.CreateLimits(
-            CreateSnapshot(maxGpuVirtualAddressBits: bits));
+        GraphicsDeviceCapabilities capabilities = new(
+            new GraphicsFeatureSet(GraphicsFeature.None),
+            GraphicsQueueCapabilities.Graphics,
+            D3D12CapabilityMapper.CreateLimits(CreateSnapshot(maxGpuVirtualAddressBits: 48, maxGpuVirtualAddressBitsPerProcess: 40)),
+            ReadOnlySpan<GraphicsFormatCapabilities>.Empty);
 
-        Assert.Equal(0UL, limits.MaxBufferSizeInBytes);
+        GraphicsBufferDescription legalBuffer = new(1024, GraphicsBufferUsage.Storage);
+        capabilities.ValidateBufferDescription(legalBuffer);
+        Assert.Equal(0UL, capabilities.Limits.MaxBufferSizeInBytes);
+    }
+
+    [Fact]
+    public void D3D12StorageDynamicOffsetAlignmentUsesConservativeRawBufferAlignment()
+    {
+        GraphicsDeviceLimits limits = D3D12CapabilityMapper.CreateLimits(CreateSnapshot());
+        Assert.Equal(256UL, limits.MinUniformBufferOffsetAlignment);
+        Assert.Equal(16UL, limits.MinStorageBufferOffsetAlignment);
     }
 
     private static D3D12FeatureSnapshot CreateSnapshot(
