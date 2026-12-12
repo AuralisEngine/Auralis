@@ -109,6 +109,7 @@ public sealed class D3D12CapabilityMapperTests
         Assert.False(indexing.ZeroVariableDescriptorCount);
     }
 
+    [Fact]
     public void ResourceBindingTierTwoOnlyEnablesVariableDescriptorCountSemantics()
     {
         GraphicsDescriptorIndexingCapabilities tierOne =
