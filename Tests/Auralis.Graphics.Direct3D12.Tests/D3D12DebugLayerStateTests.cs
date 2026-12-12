@@ -136,8 +136,9 @@ public sealed class D3D12DebugLayerStateTests
     }
 
     [Fact]
-    public void ConcurrentDeviceCreationsAreSerializedAfterOneProcessWideDebugInitialization()
+    public async Task ConcurrentDeviceCreationsAreSerializedAfterOneProcessWideDebugInitialization()
     {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         D3D12DebugLayerState state = new();
         FakeDebugApi api = new();
         using ManualResetEventSlim firstCreationEntered = new();
@@ -149,30 +150,31 @@ public sealed class D3D12DebugLayerStateTests
             {
                 Interlocked.Increment(ref deviceCreations);
                 firstCreationEntered.Set();
-                allowFirstCreationToFinish.Wait();
+                allowFirstCreationToFinish.Wait(cancellationToken);
                 return (nint)0x1111;
             }),
-            CancellationToken.None,
+            cancellationToken,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
-        Assert.True(firstCreationEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(firstCreationEntered.Wait(TimeSpan.FromSeconds(5), cancellationToken));
         Task<nint> second = Task.Factory.StartNew(
             () => state.CreateDevice(api, GraphicsDebugOptions.EnableDebugLayer, () =>
             {
                 Interlocked.Increment(ref deviceCreations);
                 return (nint)0x2222;
             }),
-            CancellationToken.None,
+            cancellationToken,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
-        Assert.False(second.Wait(TimeSpan.FromMilliseconds(100)));
+        Task completed = await Task.WhenAny(second, Task.Delay(100, cancellationToken));
+        Assert.NotSame(second, completed);
         Assert.Equal(1, Volatile.Read(ref deviceCreations));
 
         allowFirstCreationToFinish.Set();
-        Assert.Equal((nint)0x1111, first.GetAwaiter().GetResult());
-        Assert.Equal((nint)0x2222, second.GetAwaiter().GetResult());
+        Assert.Equal((nint)0x1111, await first);
+        Assert.Equal((nint)0x2222, await second);
 
         Assert.Equal(2, Volatile.Read(ref deviceCreations));
         Assert.Equal(1, api.DebugInterfaceRequests);
@@ -181,8 +183,9 @@ public sealed class D3D12DebugLayerStateTests
     }
 
     [Fact]
-    public void ConcurrentFirstDeviceCreationAndDebugConfigurationAreSerialized()
+    public async Task ConcurrentFirstDeviceCreationAndDebugConfigurationAreSerialized()
     {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         D3D12DebugLayerState state = new();
         FakeDebugApi api = new();
         using ManualResetEventSlim deviceCreationEntered = new();
@@ -193,30 +196,31 @@ public sealed class D3D12DebugLayerStateTests
             () => state.CreateDevice(api, GraphicsDebugOptions.None, () =>
             {
                 deviceCreationEntered.Set();
-                allowDeviceCreationToFinish.Wait();
+                allowDeviceCreationToFinish.Wait(cancellationToken);
                 return (nint)0x1234;
             }),
-            CancellationToken.None,
+            cancellationToken,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
-        Assert.True(deviceCreationEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(deviceCreationEntered.Wait(TimeSpan.FromSeconds(5), cancellationToken));
         Task<Exception?> configuration = Task.Factory.StartNew(
             () =>
             {
                 configurationAttempted.Set();
                 return Record.Exception(() => state.Configure(api, GraphicsDebugOptions.EnableDebugLayer));
             },
-            CancellationToken.None,
+            cancellationToken,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
-        Assert.True(configurationAttempted.Wait(TimeSpan.FromSeconds(5)));
-        Assert.False(configuration.Wait(TimeSpan.FromMilliseconds(100)));
+        Assert.True(configurationAttempted.Wait(TimeSpan.FromSeconds(5), cancellationToken));
+        Task completed = await Task.WhenAny(configuration, Task.Delay(100, cancellationToken));
+        Assert.NotSame(configuration, completed);
 
         allowDeviceCreationToFinish.Set();
-        Assert.Equal((nint)0x1234, creation.GetAwaiter().GetResult());
-        GraphicsException exception = Assert.IsType<GraphicsException>(configuration.GetAwaiter().GetResult());
+        Assert.Equal((nint)0x1234, await creation);
+        GraphicsException exception = Assert.IsType<GraphicsException>(await configuration);
 
         Assert.Contains("after a Direct3D 12 logical device", exception.Message);
         Assert.Equal(0, api.DebugInterfaceRequests);

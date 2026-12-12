@@ -48,21 +48,22 @@ public sealed class D3D12GraphicsDeviceHealthTests
     [Fact]
     public async Task DisposalWaitsForAnInFlightHealthPollBeforeReleasingTheDevice()
     {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         using ManualResetEventSlim pollEntered = new();
         using ManualResetEventSlim allowPollToFinish = new();
         FakeNativeApi native = new(() =>
         {
             pollEntered.Set();
-            allowPollToFinish.Wait();
+            allowPollToFinish.Wait(cancellationToken);
             return 0;
         });
         FakeLoader loader = new(native.Operations);
         D3D12GraphicsDevice device = CreateDevice(native, loader);
 
-        Task<GraphicsDeviceStatus> poll = Task.Run(() => device.Status);
-        Assert.True(pollEntered.Wait(TimeSpan.FromSeconds(5)));
+        Task<GraphicsDeviceStatus> poll = Task.Run(() => device.Status, cancellationToken);
+        Assert.True(pollEntered.Wait(TimeSpan.FromSeconds(5), cancellationToken));
 
-        Task dispose = Task.Run(device.Dispose);
+        Task dispose = Task.Run(device.Dispose, cancellationToken);
         Assert.False(dispose.IsCompleted);
         Assert.Equal(0, native.ReleaseCalls);
 
@@ -137,14 +138,15 @@ public sealed class D3D12GraphicsDeviceHealthTests
     [Fact]
     public async Task ConcurrentRepeatedDisposeReleasesNativeDeviceAndLoaderExactlyOnce()
     {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         FakeNativeApi native = new(() => 0);
         FakeLoader loader = new(native.Operations);
         D3D12GraphicsDevice device = CreateDevice(native, loader);
 
         await Task.WhenAll(
-            Task.Run(device.Dispose),
-            Task.Run(device.Dispose),
-            Task.Run(device.Dispose),
+            Task.Run(device.Dispose, cancellationToken),
+            Task.Run(device.Dispose, cancellationToken),
+            Task.Run(device.Dispose, cancellationToken),
             Task.Run(device.Dispose));
 
         Assert.Equal(0, native.GetCalls);

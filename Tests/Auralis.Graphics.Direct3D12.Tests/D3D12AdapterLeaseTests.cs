@@ -60,8 +60,9 @@ public sealed class D3D12AdapterLeaseTests
     }
 
     [Fact]
-    public void DisposalWaitsForAnAdapterOperationToFinishBeforeReleasingItsPointer()
+    public async Task DisposalWaitsForAnAdapterOperationToFinishBeforeReleasingItsPointer()
     {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         const nint adapterPointer = (nint)0x5678;
         int releaseCount = 0;
         int loaderDisposeCount = 0;
@@ -76,26 +77,27 @@ public sealed class D3D12AdapterLeaseTests
             () => lease.ExecuteWithAdapter(pointer =>
             {
                 operationEntered.Set();
-                allowOperationToFinish.Wait();
+                allowOperationToFinish.Wait(cancellationToken);
                 return pointer;
             }),
-            CancellationToken.None,
+            cancellationToken,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
-        Assert.True(operationEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(operationEntered.Wait(TimeSpan.FromSeconds(5), cancellationToken));
         Task disposal = Task.Factory.StartNew(
             lease.Dispose,
-            CancellationToken.None,
+            cancellationToken,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
-        Assert.False(disposal.Wait(TimeSpan.FromMilliseconds(100)));
+        Task completed = await Task.WhenAny(disposal, Task.Delay(100, cancellationToken));
+        Assert.NotSame(disposal, completed);
         Assert.Equal(0, Volatile.Read(ref releaseCount));
 
         allowOperationToFinish.Set();
-        Assert.Equal(adapterPointer, operation.GetAwaiter().GetResult());
-        disposal.GetAwaiter().GetResult();
+        Assert.Equal(adapterPointer, await operation);
+        await disposal;
 
         Assert.Equal(1, releaseCount);
         Assert.Equal(1, loaderDisposeCount);
