@@ -59,20 +59,22 @@ internal static unsafe class D3D12AdapterEnumerator
             factory = CreateFactory(dxgi);
             factory4 = TryGetFactory4(factory);
 
+            nint factoryHandle = (nint)factory;
+            nint factory4Handle = (nint)factory4;
             Func<uint, (int Result, nint Adapter)> enumerateHardware = index =>
             {
                 IDXGIAdapter1* output = null;
-                int result = factory->EnumAdapters1(index, &output);
+                int result = ((IDXGIFactory1*)factoryHandle)->EnumAdapters1(index, &output);
                 return (result, (nint)output);
             };
 
             Func<(int Result, nint Adapter)> enumerateWarp = () =>
             {
-                if (factory4 == null)
+                if (factory4Handle == 0)
                     return (DxgiErrorNotFound, 0);
                 Guid iid = IDXGIAdapter1.Guid;
                 void* output = null;
-                int result = factory4->EnumWarpAdapter(&iid, &output);
+                int result = ((IDXGIFactory4*)factory4Handle)->EnumWarpAdapter(&iid, &output);
                 return (result, (nint)output);
             };
 
@@ -97,10 +99,10 @@ internal static unsafe class D3D12AdapterEnumerator
 
             void DisposeNativeState()
             {
-                Release(factory4);
-                factory4 = null;
-                Release(factory);
-                factory = null;
+                Release((IDXGIFactory4*)factory4Handle);
+                factory4Handle = 0;
+                Release((IDXGIFactory1*)factoryHandle);
+                factoryHandle = 0;
                 if (!ReferenceEquals(d3d12, existingD3D12))
                     ownedD3D12?.Dispose();
                 dxgi?.Dispose();
