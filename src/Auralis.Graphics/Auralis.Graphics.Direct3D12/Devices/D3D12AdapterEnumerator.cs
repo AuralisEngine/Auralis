@@ -159,21 +159,16 @@ internal static unsafe class D3D12AdapterEnumerator
         Guid iid = IDXGIFactory4.Guid;
         void* output = null;
         int result = factory->QueryInterface(&iid, &output);
-        if (result == ENoInterface)
-        {
-            Release((IDXGIFactory4*)output);
-            return null;
-        }
-        if (result < 0)
-        {
-            Release((IDXGIFactory4*)output);
-            D3D12HResult.ThrowIfFailed(result, "IDXGIFactory1::QueryInterface(IDXGIFactory4)");
-        }
-        IDXGIFactory4* factory4 = (IDXGIFactory4*)output;
-        if (factory4 == null)
-            throw new GraphicsException("IDXGIFactory1::QueryInterface(IDXGIFactory4) succeeded without returning IDXGIFactory4.");
-        return factory4;
+        nint resolved = D3D12OptionalComInterface.Resolve(
+            result,
+            (nint)output,
+            "IDXGIFactory1::QueryInterface(IDXGIFactory4)",
+            ReleaseFactory4);
+        return (IDXGIFactory4*)resolved;
     }
+
+    private static void ReleaseFactory4(nint factory) =>
+        Release((IDXGIFactory4*)factory);
 
     private static bool IsD3D12Supported(D3D12Api d3d12, IDXGIAdapter1* adapter, string operation)
     {
