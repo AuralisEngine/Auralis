@@ -132,7 +132,7 @@ public sealed class D3D12DebugLayerStateTests
 
         Assert.Equal(1, api.DebugInterfaceRequests);
         Assert.Equal(1, api.EnableDebugCalls);
-        Assert.Equal(1, api.ReleasedPointers.Count);
+        Assert.Single(api.ReleasedPointers);
     }
 
     private sealed class FakeDebugApi : ID3D12DebugLayerApi
