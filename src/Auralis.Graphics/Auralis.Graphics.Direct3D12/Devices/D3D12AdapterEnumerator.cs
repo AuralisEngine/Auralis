@@ -191,68 +191,94 @@ internal static unsafe class D3D12AdapterEnumerator
 /// </summary>
 internal sealed unsafe class D3D12AdapterLease : IDisposable
 {
-    private DXGIApi? _dxgi;
-    private nint _adapterHandle;
+    private readonly object _gate = new();
     private readonly Action<nint>? _releaseAdapterOverride;
-    private readonly Action? _disposeLoaderOverride;
+    private readonly Action? _disposeDxgiOverride;
+    private DXGIApi? _dxgi;
+    private IDXGIAdapter1* _adapter;
 
+    [SupportedOSPlatform("windows10.0.10240")]
     internal D3D12AdapterLease(DXGIApi dxgi, IDXGIAdapter1* adapter)
     {
         ArgumentNullException.ThrowIfNull(dxgi);
         if (adapter == null)
             throw new ArgumentNullException(nameof(adapter));
         _dxgi = dxgi;
-        _adapterHandle = (nint)adapter;
+        _adapter = adapter;
     }
 
-    /// <summary>Test seam for verifying the same lease ownership transfer without loading DXGI.</summary>
-    internal D3D12AdapterLease(nint adapter, Action<nint> releaseAdapter, Action disposeLoader)
+    /// <summary>Test seam for deterministic adapter-reference and loader lifetime assertions.</summary>
+    internal D3D12AdapterLease(nint adapter, Action<nint> releaseAdapter, Action disposeDxgi)
     {
         if (adapter == 0)
             throw new ArgumentOutOfRangeException(nameof(adapter));
         ArgumentNullException.ThrowIfNull(releaseAdapter);
-        ArgumentNullException.ThrowIfNull(disposeLoader);
-        _adapterHandle = adapter;
+        ArgumentNullException.ThrowIfNull(disposeDxgi);
+        _adapter = (IDXGIAdapter1*)adapter;
         _releaseAdapterOverride = releaseAdapter;
-        _disposeLoaderOverride = disposeLoader;
+        _disposeDxgiOverride = disposeDxgi;
     }
 
-    public IDXGIAdapter1* Adapter
+    /// <summary>
+    /// Performs device creation while holding the lease gate, so disposal cannot release the adapter
+    /// between checking the pointer and the native call that consumes it.
+    /// </summary>
+    [SupportedOSPlatform("windows10.0.10240")]
+    internal ID3D12Device* CreateDevice(D3D12Api d3d12, GraphicsDebugOptions options)
     {
-        get
+        ArgumentNullException.ThrowIfNull(d3d12);
+        nint device = ExecuteWithAdapter(
+            adapter => (nint)D3D12DebugLayer.CreateDevice(d3d12, (IUnknown*)adapter, options));
+        return (ID3D12Device*)device;
+    }
+
+    /// <summary>
+    /// Runs an adapter-pointer operation while holding the same gate used by Dispose. This seam
+    /// allows concurrency tests to exercise the exact lease synchronization used by native creation.
+    /// </summary>
+    internal T ExecuteWithAdapter<T>(Func<nint, T> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        lock (_gate)
         {
-            nint handle = Volatile.Read(ref _adapterHandle);
-            if (handle == 0)
+            if (_adapter == null)
                 throw new ObjectDisposedException(nameof(D3D12AdapterLease));
-            return (IDXGIAdapter1*)handle;
+
+            return operation((nint)_adapter);
         }
     }
 
     public void Dispose()
     {
-        nint handle = Interlocked.Exchange(ref _adapterHandle, 0);
-        DXGIApi? dxgi = Interlocked.Exchange(ref _dxgi, null);
+        IDXGIAdapter1* adapter;
+        DXGIApi? dxgi;
+        lock (_gate)
+        {
+            adapter = _adapter;
+            _adapter = null;
+            dxgi = _dxgi;
+            _dxgi = null;
+        }
+
+        if (adapter == null && dxgi == null)
+            return;
+
         try
         {
-            if (handle != 0)
+            if (adapter != null)
             {
                 if (_releaseAdapterOverride is not null)
-                    _releaseAdapterOverride(handle);
+                    _releaseAdapterOverride((nint)adapter);
                 else
-                    ((IUnknown*)handle)->Release();
+                    ((IUnknown*)adapter)->Release();
             }
         }
         finally
         {
-            try
-            {
-                dxgi?.Dispose();
-            }
-            finally
-            {
-                if (dxgi is null)
-                    _disposeLoaderOverride?.Invoke();
-            }
+            if (dxgi is not null)
+                dxgi.Dispose();
+            else
+                _disposeDxgiOverride?.Invoke();
         }
     }
 }
