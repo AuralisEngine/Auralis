@@ -148,6 +148,7 @@ jobs:
           $testOutcome = "${{ steps.full-solution-test.outcome }}"
           if ($buildOutcome -eq "failure") {
             "### Full-solution Release diagnostic: BUILD FAILED" >> $env:GITHUB_STEP_SUMMARY
+            "Full-solution tests: NOT RUN because the repository-wide Release build failed." >> $env:GITHUB_STEP_SUMMARY
             "The backend-specific build and test jobs are reported separately. Inspect the preceding diagnostic step for the repository-wide compiler error." >> $env:GITHUB_STEP_SUMMARY
           } elseif ($buildOutcome -eq "skipped") {
             "### Full-solution Release diagnostic: NOT RUN" >> $env:GITHUB_STEP_SUMMARY
