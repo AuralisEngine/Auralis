@@ -94,7 +94,10 @@ internal static class D3D12CapabilityMapper
         // is retained and cannot be rewritten while submitted GPU work may read it.
         bool variableCount = snapshot.ResourceBindingTier >= 2;
         return new GraphicsDescriptorIndexingCapabilities(
-            PartiallyBound: false,
+            // Tier 3 removes the Tier 1/2 requirement that every descriptor covered by a table
+            // be populated. That matches the common partially-bound semantics; Tier 2 still
+            // requires null/populated descriptors for entries a shader may not access.
+            PartiallyBound: snapshot.ResourceBindingTier >= 3,
             UpdateUnusedWhilePending: false,
             VariableDescriptorCount: variableCount,
             UniformBufferUpdateAfterBind: false,

@@ -166,6 +166,35 @@ public sealed class D3D12GraphicsDeviceHealthTests
         Assert.Equal(1, loader.DisposeCalls);
     }
 
+    [Fact]
+    public void D3D12SupportedAndEnabledFeaturesReflectQueriedSnapshotWithoutGlobalEnableStep()
+    {
+        GraphicsFeature queried = GraphicsFeature.MultiViewport | GraphicsFeature.RayTracing;
+        GraphicsDeviceCapabilities capabilities = new(
+            new GraphicsFeatureSet(queried),
+            GraphicsQueueCapabilities.Graphics,
+            default,
+            ReadOnlySpan<GraphicsFormatCapabilities>.Empty);
+
+        FakeNativeApi native = new(() => 0);
+        FakeLoader loader = new(native.Operations);
+        D3D12GraphicsDevice device = new(
+            loader,
+            native,
+            DeviceToken,
+            default,
+            default,
+            capabilities,
+            GraphicsFeature.None);
+
+        Assert.Equal(GraphicsFeature.None, device.RequestedFeatures);
+        Assert.Equal(queried, device.SupportedFeatures);
+        Assert.Equal(queried, device.EnabledFeatures);
+        device.Dispose();
+        Assert.Equal(1, native.ReleaseCalls);
+        Assert.Equal(1, loader.DisposeCalls);
+    }
+
     private static D3D12GraphicsDevice CreateDevice(
         FakeNativeApi native,
         FakeLoader loader,

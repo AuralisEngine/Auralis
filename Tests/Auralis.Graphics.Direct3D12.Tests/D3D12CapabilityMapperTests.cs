@@ -94,6 +94,22 @@ public sealed class D3D12CapabilityMapperTests
     }
 
     [Fact]
+    [Fact]
+    public void DescriptorIndexingTierThreeAddsPartiallyBoundButNotUpdateAfterBind()
+    {
+        D3D12FeatureSnapshot snapshot = CreateSnapshot(resourceBindingTier: 3);
+        GraphicsDescriptorIndexingCapabilities indexing = snapshot.SupportedDescriptorIndexing;
+
+        Assert.True(indexing.PartiallyBound);
+        Assert.True(indexing.VariableDescriptorCount);
+        Assert.False(indexing.UpdateUnusedWhilePending);
+        Assert.False(indexing.UniformBufferUpdateAfterBind);
+        Assert.False(indexing.SampledImageUpdateAfterBind);
+        Assert.False(indexing.StorageImageUpdateAfterBind);
+        Assert.False(indexing.StorageBufferUpdateAfterBind);
+        Assert.False(indexing.ZeroVariableDescriptorCount);
+    }
+
     public void ResourceBindingTierTwoOnlyEnablesVariableDescriptorCountSemantics()
     {
         GraphicsDescriptorIndexingCapabilities tierOne =
