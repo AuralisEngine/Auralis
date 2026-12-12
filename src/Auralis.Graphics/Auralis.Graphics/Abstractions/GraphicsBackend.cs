@@ -63,9 +63,7 @@ public enum GraphicsFeature : ulong
     IndirectDrawing = 1UL << 1,
     MultiDrawIndirect = 1UL << 2,
     DescriptorIndexing = 1UL << 3,
-    /// <summary>Supports creating a distinct logical compute queue; this does not guarantee a dedicated hardware engine or concurrent execution.</summary>
     SeparateComputeQueue = 1UL << 4,
-    /// <summary>Supports creating a distinct logical copy queue; this does not guarantee a dedicated hardware engine or concurrent execution.</summary>
     SeparateTransferQueue = 1UL << 5,
     TimestampQueries = 1UL << 6,
     SamplerAnisotropy = 1UL << 7,
@@ -82,14 +80,11 @@ public enum GraphicsFeature : ulong
     LogicOperations = 1UL << 18,
     WideLines = 1UL << 19,
     DepthClamp = 1UL << 20,
-    /// <summary>Supports line/wireframe polygon rasterization. Point polygon rasterization is represented separately.</summary>
     FillModeNonSolid = 1UL << 21,
     TaskShaders = 1UL << 22,
     DeviceGroups = 1UL << 23,
     /// <summary>Array-layer multiview rendering with per-view shader-visible view indices.</summary>
-    Multiview = 1UL << 24,
-    /// <summary>Supports point polygon rasterization where the backend exposes it distinctly from line mode.</summary>
-    FillModePoint = 1UL << 25
+    Multiview = 1UL << 24
 }
 
 /// <summary>A strongly typed set of optional graphics features reported by a device.</summary>

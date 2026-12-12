@@ -563,53 +563,6 @@ public sealed class GraphicsReviewRegressionTests
     }
 
     [Fact]
-    public void PolygonLineAndPointModesRequireDistinctCapabilities()
-    {
-        GraphicsFormatCapabilities colorFormat = new(
-            GraphicsFormat.RGBA8UNorm,
-            GraphicsFormatSupport.ColorAttachment,
-            GraphicsSampleCountFlags.One);
-
-        var lineOnlyDevice = CreateDevice(GraphicsFeature.FillModeNonSolid, colorFormat);
-        var lineLayout = new TestPipelineLayout(lineOnlyDevice);
-        IGraphicsShader[] lineShaders = [new TestShader(lineOnlyDevice, GraphicsShaderStage.Vertex)];
-        _ = new GraphicsRenderPipelineDescription(
-            lineLayout,
-            lineShaders,
-            GraphicsPrimitiveTopology.TriangleList,
-            [GraphicsFormat.RGBA8UNorm],
-            rasterization: new GraphicsRasterizationState { PolygonMode = GraphicsPolygonMode.Line });
-
-        GraphicsFeatureNotSupportedException pointUnsupported = Assert.Throws<GraphicsFeatureNotSupportedException>(() =>
-            new GraphicsRenderPipelineDescription(
-                lineLayout,
-                lineShaders,
-                GraphicsPrimitiveTopology.TriangleList,
-                [GraphicsFormat.RGBA8UNorm],
-                rasterization: new GraphicsRasterizationState { PolygonMode = GraphicsPolygonMode.Point }));
-        Assert.Equal(GraphicsFeature.FillModePoint, pointUnsupported.MissingFeatures);
-
-        var pointOnlyDevice = CreateDevice(GraphicsFeature.FillModePoint, colorFormat);
-        var pointLayout = new TestPipelineLayout(pointOnlyDevice);
-        IGraphicsShader[] pointShaders = [new TestShader(pointOnlyDevice, GraphicsShaderStage.Vertex)];
-        _ = new GraphicsRenderPipelineDescription(
-            pointLayout,
-            pointShaders,
-            GraphicsPrimitiveTopology.TriangleList,
-            [GraphicsFormat.RGBA8UNorm],
-            rasterization: new GraphicsRasterizationState { PolygonMode = GraphicsPolygonMode.Point });
-
-        GraphicsFeatureNotSupportedException lineUnsupported = Assert.Throws<GraphicsFeatureNotSupportedException>(() =>
-            new GraphicsRenderPipelineDescription(
-                pointLayout,
-                pointShaders,
-                GraphicsPrimitiveTopology.TriangleList,
-                [GraphicsFormat.RGBA8UNorm],
-                rasterization: new GraphicsRasterizationState { PolygonMode = GraphicsPolygonMode.Line }));
-        Assert.Equal(GraphicsFeature.FillModeNonSolid, lineUnsupported.MissingFeatures);
-    }
-
-    [Fact]
     public void BlendingRequiresFormatBlendSupport()
     {
         var device = CreateDevice(

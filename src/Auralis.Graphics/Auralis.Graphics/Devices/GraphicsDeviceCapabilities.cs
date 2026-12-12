@@ -130,7 +130,7 @@ public sealed class GraphicsDeviceCapabilities
             GraphicsFeature.TimelineSynchronization | GraphicsFeature.SparseResources |
             GraphicsFeature.MultiViewport | GraphicsFeature.DepthBoundsTest |
             GraphicsFeature.LogicOperations | GraphicsFeature.WideLines |
-            GraphicsFeature.DepthClamp | GraphicsFeature.FillModeNonSolid | GraphicsFeature.FillModePoint |
+            GraphicsFeature.DepthClamp | GraphicsFeature.FillModeNonSolid |
             GraphicsFeature.DeviceGroups | GraphicsFeature.Multiview;
         const GraphicsQueueCapabilities allQueues =
             GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Compute |
