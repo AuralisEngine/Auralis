@@ -146,7 +146,6 @@ internal static unsafe class D3D12AdapterEnumerator
 #pragma warning restore CS0618
         IDXGIFactory1* factory = null;
         IDXGIFactory4* factory4 = null;
-        IDXGIAdapter1* candidate = null;
 
         try
         {
@@ -158,33 +157,36 @@ internal static unsafe class D3D12AdapterEnumerator
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                int result = factory->EnumAdapters1(adapterIndex, &candidate);
-                if (result == DxgiErrorNotFound)
+                // Each native call receives a fresh output slot. The per-iteration finally is
+                // the sole owner of the returned reference unless ownership is transferred.
+                IDXGIAdapter1* candidate = null;
+                try
+                {
+                    int result = factory->EnumAdapters1(adapterIndex, &candidate);
+                    if (result == DxgiErrorNotFound)
+                        break;
+
+                    if (result < 0)
+                        D3D12HResult.ThrowIfFailed(result, $"IDXGIFactory1::EnumAdapters1({adapterIndex})");
+
+                    if (candidate == null)
+                        throw new GraphicsException(
+                            $"IDXGIFactory1::EnumAdapters1({adapterIndex}) succeeded without an adapter.");
+
+                    if (MatchesAdapter(candidate, adapterId))
+                    {
+                        EnsureD3D12Support(d3d12, candidate, $"DXGI adapter {adapterIndex}");
+                        D3D12AdapterLease lease = new(dxgi, candidate);
+                        candidate = null;
+                        dxgi = null;
+                        return lease;
+                    }
+                }
+                finally
                 {
                     Release(candidate);
-                    break;
                 }
 
-                if (result < 0)
-                {
-                    Release(candidate);
-                    D3D12HResult.ThrowIfFailed(result, $"IDXGIFactory1::EnumAdapters1({adapterIndex})");
-                }
-
-                if (candidate == null)
-                    throw new GraphicsException(
-                        $"IDXGIFactory1::EnumAdapters1({adapterIndex}) succeeded without an adapter.");
-
-                if (MatchesAdapter(candidate, adapterId))
-                {
-                    EnsureD3D12Support(d3d12, candidate, $"DXGI adapter {adapterIndex}");
-                    D3D12AdapterLease lease = new(dxgi, candidate);
-                    dxgi = null;
-                    candidate = null;
-                    return lease;
-                }
-
-                Release(candidate);
                 if (adapterIndex == uint.MaxValue)
                     throw new GraphicsException("DXGI adapter enumeration exceeded the supported adapter-index range.");
 
@@ -197,30 +199,35 @@ internal static unsafe class D3D12AdapterEnumerator
 
                 Guid adapterIid = IDXGIAdapter1.Guid;
                 void* warpOutput = null;
-                int result = factory4->EnumWarpAdapter(&adapterIid, &warpOutput);
-                if (result >= 0)
+                IDXGIAdapter1* warpAdapter = null;
+                try
                 {
-                    candidate = (IDXGIAdapter1*)warpOutput;
-                    if (candidate == null)
-                        throw new GraphicsException(
-                            "IDXGIFactory4::EnumWarpAdapter succeeded without returning IDXGIAdapter1.");
-
-                    if (MatchesAdapter(candidate, adapterId))
+                    int result = factory4->EnumWarpAdapter(&adapterIid, &warpOutput);
+                    warpAdapter = (IDXGIAdapter1*)warpOutput;
+                    if (result < 0)
                     {
-                        EnsureD3D12Support(d3d12, candidate, "DXGI WARP adapter");
-                        D3D12AdapterLease lease = new(dxgi, candidate);
-                        dxgi = null;
-                        candidate = null;
-                        return lease;
+                        if (!IsOptionalInterfaceUnavailable(result))
+                            D3D12HResult.ThrowIfFailed(result, "IDXGIFactory4::EnumWarpAdapter");
                     }
+                    else
+                    {
+                        if (warpAdapter == null)
+                            throw new GraphicsException(
+                                "IDXGIFactory4::EnumWarpAdapter succeeded without returning IDXGIAdapter1.");
 
-                    Release(candidate);
+                        if (MatchesAdapter(warpAdapter, adapterId))
+                        {
+                            EnsureD3D12Support(d3d12, warpAdapter, "DXGI WARP adapter");
+                            D3D12AdapterLease lease = new(dxgi, warpAdapter);
+                            warpAdapter = null;
+                            dxgi = null;
+                            return lease;
+                        }
+                    }
                 }
-                else
+                finally
                 {
-                    Release((IDXGIAdapter1*)warpOutput);
-                    if (!IsOptionalInterfaceUnavailable(result))
-                        D3D12HResult.ThrowIfFailed(result, "IDXGIFactory4::EnumWarpAdapter");
+                    Release(warpAdapter);
                 }
             }
 
@@ -230,7 +237,6 @@ internal static unsafe class D3D12AdapterEnumerator
         }
         finally
         {
-            Release(candidate);
             Release(factory4);
             Release(factory);
             dxgi?.Dispose();
