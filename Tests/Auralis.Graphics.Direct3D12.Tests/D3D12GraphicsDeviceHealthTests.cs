@@ -147,7 +147,7 @@ public sealed class D3D12GraphicsDeviceHealthTests
             Task.Run(device.Dispose, cancellationToken),
             Task.Run(device.Dispose, cancellationToken),
             Task.Run(device.Dispose, cancellationToken),
-            Task.Run(device.Dispose));
+            Task.Run(device.Dispose, cancellationToken));
 
         Assert.Equal(0, native.GetCalls);
         Assert.Equal(1, native.ReleaseCalls);
