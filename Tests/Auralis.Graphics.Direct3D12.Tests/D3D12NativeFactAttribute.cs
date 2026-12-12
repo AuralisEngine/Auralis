@@ -8,9 +8,9 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 /// <summary>Native integration fact; only the OS check is performed during discovery.</summary>
 public sealed class D3D12NativeFactAttribute : FactAttribute
 {
-    public D3D12NativeFactAttribute() : this(null, -1) { }
-
-    public D3D12NativeFactAttribute(string? sourceFilePath, int sourceLineNumber)
+    public D3D12NativeFactAttribute(
+        [CallerFilePath] string? sourceFilePath = null,
+        [CallerLineNumber] int sourceLineNumber = -1)
         : base(sourceFilePath, sourceLineNumber)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
@@ -21,9 +21,9 @@ public sealed class D3D12NativeFactAttribute : FactAttribute
 /// <summary>WARP integration fact; the actual WARP prerequisite is checked during execution.</summary>
 public sealed class D3D12WarpFactAttribute : FactAttribute
 {
-    public D3D12WarpFactAttribute() : this(null, -1) { }
-
-    public D3D12WarpFactAttribute(string? sourceFilePath, int sourceLineNumber)
+    public D3D12WarpFactAttribute(
+        [CallerFilePath] string? sourceFilePath = null,
+        [CallerLineNumber] int sourceLineNumber = -1)
         : base(sourceFilePath, sourceLineNumber)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
