@@ -44,7 +44,7 @@ The generated `AdapterDesc1` provides the description, vendor/device IDs, dedica
 
 Each candidate is checked for D3D12 feature-level 11.0 support using the native `D3D12.CreateDevice` support-test form with a null output pointer. Adapter enumeration therefore does not create or retain hidden logical devices. Optional Factory4/WARP support has a genuine fallback to ordinary Factory1 enumeration. Unexpected HRESULTs retain the failing operation and native code.
 
-The provider validates explicitly requested adapter IDs by reacquiring the exact LUID. Default adapter selection prefers local hardware over WARP/software adapters. Cancellation is checked during discovery and reacquisition, with all acquired COM references released on cancellation.
+The provider validates explicitly requested adapter IDs by reacquiring the exact LUID. WARP identity is obtained only through the dedicated `IDXGIFactory4::EnumWarpAdapter` path; public metadata still classifies WARP as software/CPU, and ordinary software adapters are not assumed to be WARP. Default selection prefers non-software adapters. Cancellation is checked during discovery and reacquisition; each acquired COM reference has a fresh local owner and is released exactly once unless transferred to a lease.
 
 ## Logical-device creation
 
@@ -58,7 +58,7 @@ Capabilities are obtained from native queries rather than being inferred from th
 - Shader models are queried from 6.9 down through 6.0 and 5.1. The runtime returns the highest supported version not above the requested candidate; only `E_INVALIDARG` advances to the next candidate, while unexpected HRESULTs remain fatal and diagnostic.
 - Root-signature versions are queried in the complete descending sequence 1.2, 1.1, then 1.0.
 - D3D12 Options2/3/5/6/7, including resource-binding, tiled-resource, conservative-rasterization, ray-tracing, VRS and mesh-shader tiers.
-- Both `MaxGPUVirtualAddressBitsPerResource` and `MaxGPUVirtualAddressBitsPerProcess`. The common `MaxBufferSizeInBytes` limit uses the conservative minimum of the two known widths for ordinary resources; unknown/invalid widths are not shifted.
+- Both `MaxGPUVirtualAddressBitsPerResource` and `MaxGPUVirtualAddressBitsPerProcess`. The former applies to reserved resources and the latter to committed resources. Since the common `MaxBufferSizeInBytes` property cannot represent both cases, the backend reports the minimum only when both widths are valid; if either is unavailable or invalid, it reports zero (unknown).
 - Direct, compute and copy queue creation availability, verified by creating and immediately releasing a temporary native queue.
 - Per-format usage support and multisample quality levels.
 
@@ -66,7 +66,7 @@ Queue feature bits are emitted only after `ID3D12Device::CreateCommandQueue` suc
 
 Multisample queries test only the valid power-of-two sample counts **1, 2, 4, 8, 16 and 32**. The D3D12 API constant `D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT` is 32; greater counts are invalid and are never passed to `CheckFeatureSupport`. A sample count is advertised only when its native query succeeds and reports a non-zero quality-level count. A format's independently verified non-MSAA usage support is retained even when its multisample query returns no quality levels. A successful response with zero quality levels means that particular format/sample-count pair is unsupported. `E_INVALIDARG` and `DXGI_ERROR_UNSUPPORTED` are treated as unsupported only for this optional per-format query. `E_FAIL` and all other unexpected failures preserve the operation and HRESULT diagnostic; they are not globally swallowed.
 
-The concrete device exposes caller-requested, queried-supported and enabled feature bits separately. D3D12 has no separate per-device enable step for the queried feature tiers in this initialization path, so the enabled snapshot equals the positively queried supported snapshot; the enabled feature set is not a claim that later roadmap command/resource implementations already exist. Unsupported required features, queues or descriptor-indexing semantics raise their corresponding common graphics exceptions before the device is returned. API-guaranteed limits are mapped from the D3D12 contract; the GPU-VA-dependent limit uses the native queried width.
+The concrete device exposes caller-requested, queried-supported and enabled feature bits separately. D3D12 has no separate per-device enable step for the queried feature tiers in this initialization path, so the enabled snapshot equals the positively queried supported snapshot; the enabled feature set is not a claim that later roadmap command/resource implementations already exist. Required features, queue capabilities and descriptor-indexing subfeatures are validated immediately after base feature/queue discovery and before optional per-format or multisample queries. Unsupported requirements raise their corresponding common graphics exceptions, so optional format-query failures cannot mask mandatory-capability failures. API-guaranteed limits are mapped from the D3D12 contract; the GPU-VA-dependent limit uses the native queried width.
 
 ## Debug facilities
 
@@ -96,7 +96,7 @@ Native objects referenced by submitted GPU work must ultimately be retained unti
 
 The common polygon-mode contract distinguishes `Fill`, `Line`, and `Point`. D3D12 exposes solid and wireframe fill modes but no point-polygon fill mode; this backend therefore advertises `FillModeNonSolid` for line mode only and does not advertise the separate `FillModePoint` capability. A point-mode pipeline is rejected by common pipeline validation rather than silently mapped to wireframe.
 
-DXR triangle acceleration-structure vertex support is restricted by native ray-tracing tier and exact format: tier 1.0 supports the listed 16/32-bit floating-point and 16-bit SNORM formats; tier 1.1 and later add the specified 8-bit/16-bit UNORM and SNORM formats. An exact common enum alone is not sufficient; the native format-support query must also report vertex-buffer support.
+DXR triangle acceleration-structure vertex support is restricted by native ray-tracing tier and exact format: tier 1.0 supports the listed 16/32-bit floating-point and 16-bit SNORM formats; tier 1.1 and later add the specified 8-bit/16-bit UNORM and SNORM formats. The DXR tier's documented format allow-list is independent of the input-assembler vertex-buffer capability bit; DXR support is not additionally gated on `FormatSupport1.IAVertexBuffer`. The common format-support result reports DXR geometry support separately from ordinary IA vertex-buffer use.
 
 ## Shader and rendering boundaries
 
@@ -108,7 +108,7 @@ The Windows workflow restores the solution and checks the backend's direct refer
 
 ## Testing
 
-The dedicated test project is `Tests/Auralis.Graphics.Direct3D12.Tests`. Managed tests cover stable LUID IDs, adapter classification, capability mapping, format mapping, query HRESULT policy and runtime status. Windows integration tests exercise adapter enumeration, actual logical-device creation, capability negotiation, health and deterministic disposal, and required-unsupported-feature handling. WARP coverage runs only when the software adapter is available and validates software-device execution, not advanced physical-GPU capabilities. Physical GPU validation must be reported separately from managed tests and WARP validation.
+The dedicated test project is `Tests/Auralis.Graphics.Direct3D12.Tests`. Managed tests cover stable LUID IDs, adapter classification, capability mapping, format mapping, query HRESULT policy and runtime status. Windows integration tests exercise adapter enumeration, actual logical-device creation, capability negotiation, health and deterministic disposal, and required-unsupported-feature handling. The test project uses xUnit v3 so native prerequisites can be skipped during test execution rather than performing native work during discovery. Attribute constructors perform only an operating-system check. Managed tests cover stable LUID IDs, adapter classification, capability mapping, format mapping, query HRESULT policy and runtime status. Windows integration tests evaluate runtime/adapter prerequisites at execution time; unexpected native failures fail the test. WARP coverage obtains the adapter directly from `EnumWarpAdapter`, while physical-adapter device creation requires a non-software adapter. Skips are reported separately from executed native coverage.
 
 ## Remaining roadmap
 

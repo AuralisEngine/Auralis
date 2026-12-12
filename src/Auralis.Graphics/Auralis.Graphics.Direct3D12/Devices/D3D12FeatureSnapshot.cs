@@ -106,18 +106,14 @@ internal static class D3D12CapabilityMapper
     }
 
     /// <summary>
-    /// Returns the conservative address-width limit for ordinary resources. A resource's virtual
-    /// address is constrained by both the per-resource and per-process native limits. If either
-    /// query value is unreported or invalid, only the known per-resource limit is used.
+    /// The common buffer-size limit cannot distinguish committed-resource per-process limits
+    /// from reserved-resource per-resource limits. Report it only when both native values are valid.
     /// </summary>
     internal static uint GetEffectiveGpuVirtualAddressBits(uint perResourceBits, uint perProcessBits)
     {
-        if (perResourceBits is 0 or >= 64)
+        if (perResourceBits is 0 or >= 64 || perProcessBits is 0 or >= 64)
             return 0;
-
-        return perProcessBits is > 0 and < 64
-            ? Math.Min(perResourceBits, perProcessBits)
-            : perResourceBits;
+        return Math.Min(perResourceBits, perProcessBits);
     }
 
     public static GraphicsDeviceLimits CreateLimits(in D3D12FeatureSnapshot snapshot)

@@ -151,9 +151,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             if (data.Support1 == FormatSupport1.None && data.Support2 == FormatSupport2.None)
                 continue;
 
-            bool asVertex =
-                (data.Support1 & FormatSupport1.IAVertexBuffer) != 0 &&
-                D3D12FormatMapper.SupportsAccelerationStructureVertex(format, features.RayTracingTier);
+            bool asVertex = D3D12FormatMapper.SupportsAccelerationStructureVertex(format, features.RayTracingTier);
             GraphicsFormatSupport support = D3D12FormatMapper.MapSupport(
                 format, data.Support1, data.Support2, asVertex);
             GraphicsSampleCountFlags samples = QuerySampleCounts(device, dxgiFormat);

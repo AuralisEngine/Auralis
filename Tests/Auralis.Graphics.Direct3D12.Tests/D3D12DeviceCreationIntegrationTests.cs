@@ -12,19 +12,9 @@ public sealed class D3D12DeviceCreationIntegrationTests
     [D3D12NativeFact]
     public async Task WindowsProviderCreatesAndDisposesARealD3D12Device()
     {
-D3D12GraphicsBackendProvider provider = new();
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters = await provider.EnumerateAdaptersAsync();
-        Assert.NotEmpty(adapters.ToArray());
-
-        GraphicsAdapterInfo selectedAdapter = adapters.Span[0];
-        for (int i = 0; i < adapters.Length; i++)
-            if (adapters.Span[i].Type != GraphicsAdapterType.Cpu &&
-                adapters.Span[i].Type != GraphicsAdapterType.Virtual)
-            {
-                selectedAdapter = adapters.Span[i];
-                break;
-            }
-        IGraphicsDevice device = await provider.CreateDeviceAsync(
+        GraphicsAdapterInfo selectedAdapter = D3D12NativeTestPrerequisites.RequireHardwareAdapter();
+        D3D12GraphicsBackendProvider provider = new();
+        using IGraphicsDevice device = await provider.CreateDeviceAsync(
             new GraphicsDeviceOptions
             {
                 Backend = GraphicsBackend.Direct3D12,
@@ -39,8 +29,7 @@ D3D12GraphicsBackendProvider provider = new();
         Assert.Equal(GraphicsFeature.None, concrete.RequestedFeatures);
         Assert.Equal(concrete.Capabilities.Features.Enabled, concrete.SupportedFeatures);
         Assert.Equal(concrete.SupportedFeatures, concrete.EnabledFeatures);
-        Assert.Equal(
-            GraphicsDeviceStatus.Operational,
+        Assert.Equal(GraphicsDeviceStatus.Operational,
             Assert.IsAssignableFrom<IGraphicsDeviceHealth>(device).Status);
         Assert.False(device.IsDisposed);
 
@@ -57,8 +46,7 @@ D3D12GraphicsBackendProvider provider = new();
         Assert.True(device.IsDisposed);
         Assert.Equal(GraphicsDeviceStatus.Disposed, health.Status);
         Assert.Equal(1, disposedTransitions);
-        Assert.Throws<ObjectDisposedException>(
-            () => ((D3D12GraphicsDevice)device).ThrowIfUnavailable());
+        Assert.Throws<ObjectDisposedException>(() => ((D3D12GraphicsDevice)device).ThrowIfUnavailable());
 
         device.Dispose();
         Assert.Equal(1, disposedTransitions);
@@ -67,25 +55,15 @@ D3D12GraphicsBackendProvider provider = new();
     [D3D12WarpFact]
     public async Task WarpDeviceCanBeCreatedWhenDxgiExposesIt()
     {
-D3D12GraphicsBackendProvider provider = new();
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters = await provider.EnumerateAdaptersAsync();
-        GraphicsAdapterInfo warp = default;
-        bool found = false;
-        for (int i = 0; i < adapters.Length; i++)
-            if (adapters.Span[i].Type == GraphicsAdapterType.Cpu &&
-                adapters.Span[i].Name.Contains("Microsoft Basic Render Driver", StringComparison.OrdinalIgnoreCase))
-            {
-                warp = adapters.Span[i];
-                found = true;
-                break;
-            }
-        Assert.True(found, "The D3D12WarpFact prerequisite check found WARP, but adapter discovery no longer reports it.");
+        GraphicsAdapterInfo warp = D3D12NativeTestPrerequisites.RequireWarpAdapter();
+        D3D12GraphicsBackendProvider provider = new();
         using IGraphicsDevice device = await provider.CreateDeviceAsync(new GraphicsDeviceOptions
         {
             Backend = GraphicsBackend.Direct3D12,
             Adapter = warp.Id,
             RequiredQueues = GraphicsQueueCapabilities.Graphics
         });
+
         Assert.Equal(warp.Id, device.Adapter.Id);
         Assert.Equal(GraphicsDeviceStatus.Operational,
             Assert.IsAssignableFrom<IGraphicsDeviceHealth>(device).Status);
@@ -95,20 +73,17 @@ D3D12GraphicsBackendProvider provider = new();
     [D3D12NativeFact]
     public async Task RequiredUnsupportedFeatureIsRejectedDuringCreation()
     {
-D3D12GraphicsBackendProvider provider = new();
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters = await provider.EnumerateAdaptersAsync();
-        Assert.NotEmpty(adapters.ToArray());
-        GraphicsAdapterId adapterId = adapters.Span[0].Id;
+        GraphicsAdapterInfo selectedAdapter = D3D12NativeTestPrerequisites.RequireAnyAdapter();
+        D3D12GraphicsBackendProvider provider = new();
 
         GraphicsFeatureNotSupportedException exception =
             await Assert.ThrowsAsync<GraphicsFeatureNotSupportedException>(async () =>
-                await provider.CreateDeviceAsync(
-                    new GraphicsDeviceOptions
-                    {
-                        Backend = GraphicsBackend.Direct3D12,
-                        Adapter = adapterId,
-                        RequiredFeatures = GraphicsFeature.DeviceGroups
-                    }));
+                await provider.CreateDeviceAsync(new GraphicsDeviceOptions
+                {
+                    Backend = GraphicsBackend.Direct3D12,
+                    Adapter = selectedAdapter.Id,
+                    RequiredFeatures = GraphicsFeature.DeviceGroups
+                }));
 
         Assert.Contains("DeviceGroups", exception.Message);
     }

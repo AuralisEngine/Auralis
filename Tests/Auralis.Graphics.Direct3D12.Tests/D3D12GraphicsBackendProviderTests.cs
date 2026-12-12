@@ -9,6 +9,46 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 public sealed class D3D12GraphicsBackendProviderTests
 {
     [Fact]
+    public void MissingRequiredFeatureIsRejectedBeforeOptionalCapabilityQueries()
+    {
+        GraphicsDeviceOptions options = new() { Backend = GraphicsBackend.Direct3D12, RequiredFeatures = GraphicsFeature.DeviceGroups };
+        GraphicsFeatureNotSupportedException exception = Assert.Throws<GraphicsFeatureNotSupportedException>(
+            () => D3D12GraphicsBackendProvider.ValidateRequiredCapabilities(options, CreateFeatureSnapshot()));
+        Assert.Equal(GraphicsFeature.DeviceGroups, exception.MissingFeatures);
+    }
+
+    [Fact]
+    public void MissingRequiredQueueIsRejectedBeforeOptionalCapabilityQueries()
+    {
+        GraphicsDeviceOptions options = new() { Backend = GraphicsBackend.Direct3D12, RequiredQueues = GraphicsQueueCapabilities.Compute };
+        GraphicsQueueCapabilitiesNotSupportedException exception = Assert.Throws<GraphicsQueueCapabilitiesNotSupportedException>(
+            () => D3D12GraphicsBackendProvider.ValidateRequiredCapabilities(options, CreateFeatureSnapshot()));
+        Assert.Equal(GraphicsQueueCapabilities.Compute, exception.Missing);
+    }
+
+    [Fact]
+    public void MissingRequiredDescriptorIndexingSubfeatureIsRejected()
+    {
+        GraphicsDescriptorIndexingCapabilities required = new(
+            PartiallyBound: false, UpdateUnusedWhilePending: false, VariableDescriptorCount: true,
+            UniformBufferUpdateAfterBind: false, SampledImageUpdateAfterBind: false,
+            StorageImageUpdateAfterBind: false, StorageBufferUpdateAfterBind: false, ZeroVariableDescriptorCount: false);
+        GraphicsDeviceOptions options = new()
+        {
+            Backend = GraphicsBackend.Direct3D12,
+            RequiredFeatures = GraphicsFeature.DescriptorIndexing,
+            RequiredDescriptorIndexing = required
+        };
+        GraphicsDescriptorIndexingNotSupportedException exception = Assert.Throws<GraphicsDescriptorIndexingNotSupportedException>(
+            () => D3D12GraphicsBackendProvider.ValidateRequiredCapabilities(options, CreateFeatureSnapshot()));
+        Assert.True(exception.Missing.VariableDescriptorCount);
+    }
+
+    private static D3D12FeatureSnapshot CreateFeatureSnapshot() => new(
+        0xB000, 0, 0, 0, 0, 0, 0, false, false, false, 48, 48, 0x60, 0x1,
+        GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present);
+
+    [Fact]
     public void ProviderIdentifiesTheDirect3D12Backend()
     {
         D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(true, true, true));

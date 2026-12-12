@@ -84,6 +84,15 @@ public sealed class D3D12FormatMapperTests
         Assert.True(support.HasFlag(GraphicsFormatSupport.AccelerationStructureVertex));
     }
 
+    [Fact]
+    public void AccelerationStructureVertexSupportDoesNotRequireInputAssemblerSupport()
+    {
+        GraphicsFormatSupport support = D3D12FormatMapper.MapSupport(
+            GraphicsFormat.RG32Float, FormatSupport1.None, FormatSupport2.None, supportsAccelerationStructureVertex: true);
+        Assert.True(support.HasFlag(GraphicsFormatSupport.AccelerationStructureVertex));
+        Assert.False(support.HasFlag(GraphicsFormatSupport.VertexBuffer));
+    }
+
     [Theory]
     [InlineData(GraphicsFormat.RG32Float, 0xA, true)]
     [InlineData(GraphicsFormat.RGB32Float, 0xA, true)]

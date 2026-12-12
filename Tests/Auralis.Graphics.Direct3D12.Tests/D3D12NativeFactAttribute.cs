@@ -5,63 +5,69 @@ using Xunit;
 
 namespace Auralis.Graphics.Direct3D12.Tests;
 
-/// <summary>
-/// Marks a Windows native integration test as skipped when the host cannot execute the D3D12
-/// runtime path. Prerequisites are evaluated during test discovery so unavailable tests are not
-/// reported as successful executions.
-/// </summary>
+/// <summary>Native integration fact; only the OS check is performed during discovery.</summary>
 public sealed class D3D12NativeFactAttribute : FactAttribute
 {
     public D3D12NativeFactAttribute()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
-        {
             Skip = "D3D12 native integration requires Windows 10 build 10240 or later.";
-            return;
-        }
-
-        D3D12RuntimeStatus runtime = D3D12RuntimeAvailability.Probe();
-        if (!runtime.IsAvailable)
-        {
-            Skip = runtime.UnavailableReason ?? "The DXGI/D3D12 runtime is unavailable.";
-            return;
-        }
-
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters =
-            D3D12AdapterEnumerator.Enumerate(CancellationToken.None);
-        if (adapters.IsEmpty)
-            Skip = "No DXGI adapter passed the D3D12 feature-level 11.0 support test.";
     }
 }
 
-/// <summary>Marks an integration test that specifically requires the DXGI WARP software adapter.</summary>
+/// <summary>WARP integration fact; the actual WARP prerequisite is checked during execution.</summary>
 public sealed class D3D12WarpFactAttribute : FactAttribute
 {
     public D3D12WarpFactAttribute()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
-        {
             Skip = "WARP integration requires Windows 10 build 10240 or later.";
-            return;
-        }
+    }
+}
+
+internal static class D3D12NativeTestPrerequisites
+{
+    internal static GraphicsAdapterInfo RequireAnyAdapter()
+    {
+        ReadOnlyMemory<GraphicsAdapterInfo> adapters = GetAvailableAdapters();
+        return adapters.Span[0];
+    }
+
+    internal static GraphicsAdapterInfo RequireHardwareAdapter()
+    {
+        ReadOnlyMemory<GraphicsAdapterInfo> adapters = GetAvailableAdapters();
+        for (int i = 0; i < adapters.Length; i++)
+            if (adapters.Span[i].Type != GraphicsAdapterType.Cpu)
+                return adapters.Span[i];
+
+        Assert.Skip("No non-software D3D12 adapter is available; this test requires a physical adapter.");
+        return default;
+    }
+
+    internal static GraphicsAdapterInfo RequireWarpAdapter()
+    {
+        RequireWindowsAndRuntime();
+        if (!D3D12AdapterEnumerator.TryEnumerateWarpAdapter(out GraphicsAdapterInfo adapter, CancellationToken.None))
+            Assert.Skip("IDXGIFactory4::EnumWarpAdapter did not expose a D3D12-capable WARP adapter.");
+        return adapter;
+    }
+
+    private static ReadOnlyMemory<GraphicsAdapterInfo> GetAvailableAdapters()
+    {
+        RequireWindowsAndRuntime();
+        ReadOnlyMemory<GraphicsAdapterInfo> adapters = D3D12AdapterEnumerator.Enumerate(CancellationToken.None);
+        if (adapters.IsEmpty)
+            Assert.Skip("No DXGI adapter passed the D3D12 feature-level 11.0 support test.");
+        return adapters;
+    }
+
+    private static void RequireWindowsAndRuntime()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
+            Assert.Skip("D3D12 native integration requires Windows 10 build 10240 or later.");
 
         D3D12RuntimeStatus runtime = D3D12RuntimeAvailability.Probe();
         if (!runtime.IsAvailable)
-        {
-            Skip = runtime.UnavailableReason ?? "The DXGI/D3D12 runtime is unavailable.";
-            return;
-        }
-
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters =
-            D3D12AdapterEnumerator.Enumerate(CancellationToken.None);
-        for (int i = 0; i < adapters.Length; i++)
-        {
-            GraphicsAdapterInfo adapter = adapters.Span[i];
-            if (adapter.Type == GraphicsAdapterType.Cpu &&
-                adapter.Name.Contains("Microsoft Basic Render Driver", StringComparison.OrdinalIgnoreCase))
-                return;
-        }
-
-        Skip = "DXGI Factory4 did not expose the WARP adapter on this runner.";
+            Assert.Skip(runtime.UnavailableReason ?? "The DXGI/D3D12 runtime is unavailable.");
     }
 }

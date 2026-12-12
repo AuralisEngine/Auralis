@@ -55,18 +55,8 @@ public sealed unsafe class D3D12GraphicsBackendProvider : IGraphicsBackendProvid
             device = lease.CreateDevice(api, options.DebugOptions);
             cancellationToken.ThrowIfCancellationRequested();
             D3D12FeatureSnapshot features = D3D12DeviceCapabilityQuery.QueryFeatures(device);
+            ValidateRequiredCapabilities(options, features);
             GraphicsDeviceCapabilities capabilities = D3D12DeviceCapabilityQuery.QueryCapabilities(device, features);
-
-            GraphicsFeature missingFeatures = options.RequiredFeatures & ~features.SupportedFeatures.Enabled;
-            if (missingFeatures != GraphicsFeature.None)
-                throw new GraphicsFeatureNotSupportedException(options.RequiredFeatures, missingFeatures);
-            GraphicsQueueCapabilities missingQueues = options.RequiredQueues & ~capabilities.QueueCapabilities;
-            if (missingQueues != GraphicsQueueCapabilities.None)
-                throw new GraphicsQueueCapabilitiesNotSupportedException(options.RequiredQueues, missingQueues);
-            GraphicsDescriptorIndexingCapabilities missingIndexing =
-                capabilities.DescriptorIndexing.MissingFrom(options.RequiredDescriptorIndexing);
-            if (missingIndexing.HasAny)
-                throw new GraphicsDescriptorIndexingNotSupportedException(options.RequiredDescriptorIndexing, missingIndexing);
 
             GraphicsAdapterInfo logicalAdapter = selected with
             {
@@ -99,6 +89,21 @@ public sealed unsafe class D3D12GraphicsBackendProvider : IGraphicsBackendProvid
             lease?.Dispose();
             api?.Dispose();
         }
+    }
+
+    internal static void ValidateRequiredCapabilities(GraphicsDeviceOptions options, in D3D12FeatureSnapshot features)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        GraphicsFeature missingFeatures = options.RequiredFeatures & ~features.SupportedFeatures.Enabled;
+        if (missingFeatures != GraphicsFeature.None)
+            throw new GraphicsFeatureNotSupportedException(options.RequiredFeatures, missingFeatures);
+        GraphicsQueueCapabilities missingQueues = options.RequiredQueues & ~features.QueueCapabilities;
+        if (missingQueues != GraphicsQueueCapabilities.None)
+            throw new GraphicsQueueCapabilitiesNotSupportedException(options.RequiredQueues, missingQueues);
+        GraphicsDescriptorIndexingCapabilities missingIndexing =
+            features.SupportedDescriptorIndexing.MissingFrom(options.RequiredDescriptorIndexing);
+        if (missingIndexing.HasAny)
+            throw new GraphicsDescriptorIndexingNotSupportedException(options.RequiredDescriptorIndexing, missingIndexing);
     }
 
     private static GraphicsAdapterInfo SelectAdapter(ReadOnlySpan<GraphicsAdapterInfo> adapters, GraphicsAdapterId? requested)
