@@ -1,5 +1,6 @@
 using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Direct3D12.Devices;
+using Auralis.Graphics.Direct3D12.Interop;
 using Silk.NET.DXGI;
 using Xunit;
 
