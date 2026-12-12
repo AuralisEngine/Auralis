@@ -1,5 +1,7 @@
 using System.Runtime.Versioning;
 using Auralis.Graphics.Direct3D12.Devices;
+using Auralis.Graphics.Direct3D12.Interop;
+using Auralis.Graphics.Resources;
 using Silk.NET.Direct3D12;
 using Xunit;
 
@@ -129,19 +131,107 @@ public sealed class D3D12DeviceCapabilityQueryTests
         Assert.Equal(expected, D3D12DeviceCapabilityQuery.HasSampleQualityLevels(sampleCount, qualityLevels));
     }
 
+    [Fact]
+    public void VersionedOptionalFeatureQueriesAcceptSuccessAndTreatOnlyEInvalidArgAsUnavailable()
+    {
+        int destination = 7;
+        Assert.True(D3D12DeviceCapabilityQuery.TryCommitQueryResult(
+            1, "D3D12_OPTIONS7", 9, ref destination,
+            D3D12DeviceCapabilityQuery.QueryFailurePolicy.OptionalVersionedFeature));
+        Assert.Equal(9, destination);
+
+        Assert.False(D3D12DeviceCapabilityQuery.TryCommitQueryResult(
+            unchecked((int)0x80070057), "D3D12_OPTIONS7", 11, ref destination,
+            D3D12DeviceCapabilityQuery.QueryFailurePolicy.OptionalVersionedFeature));
+        Assert.Equal(9, destination);
+    }
+
+    [Fact]
+    public void StrictFeatureQueriesDoNotHideEInvalidArg()
+    {
+        int destination = 4;
+        D3D12NativeException exception = Assert.Throws<D3D12NativeException>(() =>
+            D3D12DeviceCapabilityQuery.TryCommitQueryResult(
+                unchecked((int)0x80070057),
+                "ID3D12Device::CheckFeatureSupport(GPU_VIRTUAL_ADDRESS_SUPPORT)",
+                8, ref destination, D3D12DeviceCapabilityQuery.QueryFailurePolicy.Strict));
+
+        Assert.Equal(unchecked((int)0x80070057), exception.HResultCode);
+        Assert.Equal("ID3D12Device::CheckFeatureSupport(GPU_VIRTUAL_ADDRESS_SUPPORT)", exception.Operation);
+        Assert.Equal(4, destination);
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070057))]
+    [InlineData(unchecked((int)0x80004005))]
+    [InlineData(unchecked((int)0x8007000E))]
+    public void OptionalVersionedFeatureQueriesPreserveUnexpectedFailures(int hresult)
+    {
+        int destination = 4;
+        D3D12NativeException exception = Assert.Throws<D3D12NativeException>(() =>
+            D3D12DeviceCapabilityQuery.TryCommitQueryResult(
+                hresult, "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)",
+                8, ref destination, D3D12DeviceCapabilityQuery.QueryFailurePolicy.OptionalVersionedFeature));
+
+        Assert.Equal(hresult, exception.HResultCode);
+        Assert.Equal(4, destination);
+    }
+
+    [Fact]
+    public void ShaderAndRootSignatureVersionCandidatesMayAdvanceOnEInvalidArgOnly()
+    {
+        int destination = 4;
+        Assert.False(D3D12DeviceCapabilityQuery.TryCommitQueryResult(
+            unchecked((int)0x80070057), "SHADER_MODEL candidate", 8,
+            ref destination, D3D12DeviceCapabilityQuery.QueryFailurePolicy.VersionCandidate));
+        Assert.Equal(4, destination);
+
+        Assert.Throws<D3D12NativeException>(() =>
+            D3D12DeviceCapabilityQuery.TryCommitQueryResult(
+                unchecked((int)0x80004005), "ROOT_SIGNATURE candidate", 8,
+                ref destination, D3D12DeviceCapabilityQuery.QueryFailurePolicy.VersionCandidate));
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x887A0004), true)]
+    [InlineData(unchecked((int)0x80070057), false)]
+    [InlineData(unchecked((int)0x80004005), false)]
+    [InlineData(unchecked((int)0x8007000E), false)]
+    public void QueueCreationOnlyTreatsDxgiErrorUnsupportedAsUnavailable(int hresult, bool expected) =>
+        Assert.Equal(expected, D3D12DeviceCapabilityQuery.IsQueueCreationUnsupported(hresult));
+
+    [Fact]
+    public void MultisampleQualityQueryUsesOnlyValidCountsAndZeroQualityMeansUnsupported()
+    {
+        List<uint> requested = [];
+        GraphicsSampleCountFlags supported = D3D12DeviceCapabilityQuery.QuerySampleCounts(
+            count =>
+            {
+                requested.Add(count);
+                return (0, count is 1 or 4 or 32 ? 1u : 0u);
+            },
+            "R16G16B16A16_FLOAT");
+
+        Assert.Equal(new uint[] { 1, 2, 4, 8, 16, 32 }, requested);
+        Assert.Equal(
+            GraphicsSampleCountFlags.One | GraphicsSampleCountFlags.Four | GraphicsSampleCountFlags.ThirtyTwo,
+            supported);
+    }
+
     [Theory]
     [InlineData(unchecked((int)0x80070057))]
     [InlineData(unchecked((int)0x887A0004))]
-    public void OptionalSampleCountQueriesTreatUnsupportedPairsAsAbsent(int hresult) =>
-        Assert.True(D3D12DeviceCapabilityQuery.IsOptionalSampleCountQueryUnsupported(hresult));
-
-    [Theory]
     [InlineData(unchecked((int)0x80004005))]
     [InlineData(unchecked((int)0x8007000E))]
-    [InlineData(unchecked((int)0x887A0005))]
-    [InlineData(unchecked((int)0x80004001))]
-    public void OptionalSampleCountQueriesPreserveUnexpectedFailures(int hresult) =>
-        Assert.False(D3D12DeviceCapabilityQuery.IsOptionalSampleCountQueryUnsupported(hresult));
+    public void MultisampleQualityQueryPreservesAllFailedHresults(int hresult)
+    {
+        D3D12NativeException exception = Assert.Throws<D3D12NativeException>(() =>
+            D3D12DeviceCapabilityQuery.QuerySampleCounts(
+                _ => (hresult, 0), "R32_FLOAT"));
+
+        Assert.Equal(hresult, exception.HResultCode);
+        Assert.Contains("MULTISAMPLE_QUALITY_LEVELS", exception.Operation);
+    }
 
     [Fact]
     public void MultisampleQueriesNeverExceedTheD3D12ApiMaximum() =>
