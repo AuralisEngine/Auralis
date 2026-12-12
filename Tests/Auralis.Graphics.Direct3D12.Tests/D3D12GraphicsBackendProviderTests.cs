@@ -47,7 +47,7 @@ public sealed class D3D12GraphicsBackendProviderTests
 
         GraphicsBackendUnavailableException exception =
             await Assert.ThrowsAsync<GraphicsBackendUnavailableException>(async () =>
-                await provider.EnumerateAdaptersAsync());
+                await provider.EnumerateAdaptersAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(GraphicsBackend.Direct3D12, exception.Backend);
         Assert.Contains("only on Windows", exception.Message);
@@ -62,7 +62,7 @@ public sealed class D3D12GraphicsBackendProviderTests
         GraphicsBackendUnavailableException exception =
             await Assert.ThrowsAsync<GraphicsBackendUnavailableException>(async () =>
                 await provider.CreateDeviceAsync(
-                    new GraphicsDeviceOptions { Backend = GraphicsBackend.Direct3D12 }));
+                    new GraphicsDeviceOptions { Backend = GraphicsBackend.Direct3D12 }, TestContext.Current.CancellationToken));
 
         Assert.Contains("D3D12-03", exception.Message);
     }
