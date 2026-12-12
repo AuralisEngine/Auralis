@@ -8,7 +8,9 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 /// <summary>Native integration fact; only the operating-system prerequisite is checked during discovery.</summary>
 public sealed class D3D12NativeFactAttribute : FactAttribute
 {
-    public D3D12NativeFactAttribute(string? sourceFilePath = null, int sourceLineNumber = -1)
+    public D3D12NativeFactAttribute() : this(null, -1) { }
+
+    public D3D12NativeFactAttribute(string? sourceFilePath, int sourceLineNumber)
         : base(sourceFilePath, sourceLineNumber)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
