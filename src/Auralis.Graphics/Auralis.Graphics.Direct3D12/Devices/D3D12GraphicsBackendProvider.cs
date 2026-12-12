@@ -56,9 +56,19 @@ public sealed unsafe class D3D12GraphicsBackendProvider : IGraphicsBackendProvid
             cancellationToken.ThrowIfCancellationRequested();
             D3D12FeatureSnapshot features = D3D12CapabilityInitialization.Initialize(
                 options,
-                requested => D3D12DeviceCapabilityQuery.QueryRequiredFeatures(device, requested),
+                requested =>
+                {
+                    if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
+                        throw new PlatformNotSupportedException("Direct3D 12 capability discovery requires Windows 10 version 1507 or later.");
+                    return D3D12DeviceCapabilityQuery.QueryRequiredFeatures(device, requested);
+                },
                 (requested, required) => ValidateRequiredCapabilities(requested, required.Features),
-                required => D3D12DeviceCapabilityQuery.QueryOptionalFeatures(device, required));
+                required =>
+                {
+                    if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
+                        throw new PlatformNotSupportedException("Direct3D 12 capability discovery requires Windows 10 version 1507 or later.");
+                    return D3D12DeviceCapabilityQuery.QueryOptionalFeatures(device, required);
+                });
             GraphicsDeviceCapabilities capabilities = D3D12DeviceCapabilityQuery.QueryCapabilities(device, features);
 
             GraphicsAdapterInfo logicalAdapter = selected with

@@ -336,6 +336,47 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         return queues;
     }
 
+    private static bool SupportsCommandListType(ID3D12Device* device, CommandListType type)
+    {
+        // COMMAND_QUEUE_PRIORITY reports priority support, not whether a queue of this type can
+        // actually be created. Probe native queue creation and immediately release the temporary
+        // queue. This establishes logical queue availability only; it does not prove a dedicated
+        // hardware engine or any asynchronous-concurrency guarantee.
+        CommandQueueDesc description = new(
+            type,
+            (int)CommandQueuePriority.Normal,
+            CommandQueueFlags.None,
+            nodeMask: 0);
+        Guid queueIid = ID3D12CommandQueue.Guid;
+        void* queue = null;
+        int result = device->CreateCommandQueue(&description, &queueIid, &queue);
+
+        if (result >= 0)
+        {
+            if (queue == null)
+                throw new GraphicsException(
+                    $"ID3D12Device::CreateCommandQueue({type}) succeeded without returning ID3D12CommandQueue.");
+
+            try
+            {
+                return true;
+            }
+            finally
+            {
+                ((IUnknown*)queue)->Release();
+            }
+        }
+
+        if (queue != null)
+            ((IUnknown*)queue)->Release();
+
+        if (result == EInvalidArg || result == DxgiErrorUnsupported)
+            return false;
+
+        D3D12HResult.ThrowIfFailed(result, $"ID3D12Device::CreateCommandQueue({type})");
+        return false;
+    }
+
     private static GraphicsSampleCountFlags QuerySampleCounts(ID3D12Device* device, Format format)
     {
         uint supported = 0;
