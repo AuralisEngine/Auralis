@@ -26,6 +26,7 @@ public sealed class D3D12AdapterEnumerationFlowTests
             D3D12AdapterEnumerationFlow.Enumerate(operations, CancellationToken.None);
 
         Assert.Empty(result.ToArray());
+        operations.Dispose();
         native.AssertReleasedExactlyOnce(0x1010);
         Assert.Equal(1, native.FactoryReleaseCount);
         Assert.Equal(1, native.OptionalInterfaceReleaseCount);
@@ -46,10 +47,42 @@ public sealed class D3D12AdapterEnumerationFlowTests
         Assert.Throws<GraphicsBackendUnavailableException>(() =>
             D3D12AdapterEnumerationFlow.AcquireAdapter(operations, missing, CancellationToken.None));
 
+        operations.Dispose();
         native.AssertReleasedExactlyOnce(0x2020);
         native.AssertReleasedExactlyOnce(0x3030);
         Assert.Equal(1, native.FactoryReleaseCount);
         Assert.Equal(1, native.OptionalInterfaceReleaseCount);
+    }
+
+    [Fact]
+    public void AdapterDisappearingBetweenEnumerationAndReacquisitionIsReported()
+    {
+        FakeNativeApi initialEnumeration = new();
+        initialEnumeration.AddHardware(0, (0, (nint)0x3A3A));
+        initialEnumeration.AddHardware(1, (NotFound, 0));
+        initialEnumeration.Describe(0x3A3A, Descriptor("Adapter before removal", 0x3A));
+        GraphicsAdapterId selectedId;
+
+        using (D3D12AdapterEnumerationOperations operations = initialEnumeration.CreateOperations())
+        {
+            ReadOnlyMemory<GraphicsAdapterInfo> beforeRemoval =
+                D3D12AdapterEnumerationFlow.Enumerate(operations, CancellationToken.None);
+            selectedId = Assert.Single(beforeRemoval.ToArray()).Id;
+            operations.Dispose();
+        }
+
+        FakeNativeApi afterRemoval = new();
+        afterRemoval.AddHardware(0, (NotFound, 0));
+        using D3D12AdapterEnumerationOperations reacquisition = afterRemoval.CreateOperations();
+
+        Assert.Throws<GraphicsBackendUnavailableException>(() =>
+            D3D12AdapterEnumerationFlow.AcquireAdapter(reacquisition, selectedId, CancellationToken.None));
+
+        reacquisition.Dispose();
+        initialEnumeration.AssertReleasedExactlyOnce(0x3A3A);
+        Assert.Equal(1, initialEnumeration.FactoryReleaseCount);
+        Assert.Equal(0, afterRemoval.ReleaseCount(0x3A3A));
+        Assert.Equal(1, afterRemoval.FactoryReleaseCount);
     }
 
     [Fact]
@@ -189,6 +222,7 @@ public sealed class D3D12AdapterEnumerationFlowTests
         using D3D12AdapterEnumerationOperations operations = native.CreateOperations();
 
         Assert.Empty(D3D12AdapterEnumerationFlow.Enumerate(operations, CancellationToken.None).ToArray());
+        operations.Dispose();
         Assert.Equal(1, native.FactoryReleaseCount);
         Assert.Equal(0, native.OptionalInterfaceReleaseCount);
     }
