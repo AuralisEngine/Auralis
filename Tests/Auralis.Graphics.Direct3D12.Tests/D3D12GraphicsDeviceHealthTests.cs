@@ -67,9 +67,13 @@ public sealed class D3D12GraphicsDeviceHealthTests
         Assert.Equal(0, native.ReleaseCalls);
 
         allowPollToFinish.Set();
-        Assert.Equal(GraphicsDeviceStatus.Operational, await poll);
+        // The status read may observe Disposed if the waiting disposer acquires the lock
+        // immediately after the native poll returns. The invariant is that native release waits
+        // for the query to exit, not that a racing getter must return the earlier state.
+        _ = await poll;
         await dispose;
 
+        Assert.Equal(GraphicsDeviceStatus.Disposed, device.Status);
         Assert.Equal(1, native.GetCalls);
         Assert.Equal(1, native.ReleaseCalls);
         Assert.Equal(1, loader.DisposeCalls);

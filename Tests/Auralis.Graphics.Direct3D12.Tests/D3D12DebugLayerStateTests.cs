@@ -136,6 +136,51 @@ public sealed class D3D12DebugLayerStateTests
     }
 
     [Fact]
+    public void ConcurrentDeviceCreationsAreSerializedAfterOneProcessWideDebugInitialization()
+    {
+        D3D12DebugLayerState state = new();
+        FakeDebugApi api = new();
+        using ManualResetEventSlim firstCreationEntered = new();
+        using ManualResetEventSlim allowFirstCreationToFinish = new();
+        int deviceCreations = 0;
+
+        Task<nint> first = Task.Factory.StartNew(
+            () => state.CreateDevice(api, GraphicsDebugOptions.EnableDebugLayer, () =>
+            {
+                Interlocked.Increment(ref deviceCreations);
+                firstCreationEntered.Set();
+                allowFirstCreationToFinish.Wait();
+                return (nint)0x1111;
+            }),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.True(firstCreationEntered.Wait(TimeSpan.FromSeconds(5)));
+        Task<nint> second = Task.Factory.StartNew(
+            () => state.CreateDevice(api, GraphicsDebugOptions.EnableDebugLayer, () =>
+            {
+                Interlocked.Increment(ref deviceCreations);
+                return (nint)0x2222;
+            }),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.False(second.Wait(TimeSpan.FromMilliseconds(100)));
+        Assert.Equal(1, Volatile.Read(ref deviceCreations));
+
+        allowFirstCreationToFinish.Set();
+        Assert.Equal((nint)0x1111, first.GetAwaiter().GetResult());
+        Assert.Equal((nint)0x2222, second.GetAwaiter().GetResult());
+
+        Assert.Equal(2, Volatile.Read(ref deviceCreations));
+        Assert.Equal(1, api.DebugInterfaceRequests);
+        Assert.Equal(1, api.EnableDebugCalls);
+        Assert.Single(api.ReleasedPointers);
+    }
+
+    [Fact]
     public void ConcurrentFirstDeviceCreationAndDebugConfigurationAreSerialized()
     {
         D3D12DebugLayerState state = new();
