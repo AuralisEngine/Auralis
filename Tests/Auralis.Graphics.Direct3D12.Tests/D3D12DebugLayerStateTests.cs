@@ -135,6 +135,49 @@ public sealed class D3D12DebugLayerStateTests
         Assert.Single(api.ReleasedPointers);
     }
 
+    [Fact]
+    public void ConcurrentFirstDeviceCreationAndDebugConfigurationAreSerialized()
+    {
+        D3D12DebugLayerState state = new();
+        FakeDebugApi api = new();
+        using ManualResetEventSlim deviceCreationEntered = new();
+        using ManualResetEventSlim allowDeviceCreationToFinish = new();
+        using ManualResetEventSlim configurationAttempted = new();
+
+        Task<nint> creation = Task.Factory.StartNew(
+            () => state.CreateDevice(api, GraphicsDebugOptions.None, () =>
+            {
+                deviceCreationEntered.Set();
+                allowDeviceCreationToFinish.Wait();
+                return (nint)0x1234;
+            }),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.True(deviceCreationEntered.Wait(TimeSpan.FromSeconds(5)));
+        Task<Exception?> configuration = Task.Factory.StartNew(
+            () =>
+            {
+                configurationAttempted.Set();
+                return Record.Exception(() => state.Configure(api, GraphicsDebugOptions.EnableDebugLayer));
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.True(configurationAttempted.Wait(TimeSpan.FromSeconds(5)));
+        Assert.False(configuration.Wait(TimeSpan.FromMilliseconds(100)));
+
+        allowDeviceCreationToFinish.Set();
+        Assert.Equal((nint)0x1234, creation.GetAwaiter().GetResult());
+        GraphicsException exception = Assert.IsType<GraphicsException>(configuration.GetAwaiter().GetResult());
+
+        Assert.Contains("after a Direct3D 12 logical device", exception.Message);
+        Assert.Equal(0, api.DebugInterfaceRequests);
+        Assert.Equal(0, api.EnableDebugCalls);
+    }
+
     private sealed class FakeDebugApi : ID3D12DebugLayerApi
     {
         private int _debugRequests;

@@ -238,12 +238,24 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
     internal ID3D12Device* CreateDevice(D3D12Api d3d12, GraphicsDebugOptions options)
     {
         ArgumentNullException.ThrowIfNull(d3d12);
+        nint device = ExecuteWithAdapter(
+            adapter => (nint)D3D12DebugLayer.CreateDevice(d3d12, (IUnknown*)adapter, options));
+        return (ID3D12Device*)device;
+    }
+
+    /// <summary>
+    /// Runs an adapter-pointer operation while holding the same gate used by Dispose. This seam
+    /// allows concurrency tests to exercise the exact lease synchronization used by native creation.
+    /// </summary>
+    internal T ExecuteWithAdapter<T>(Func<nint, T> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
         lock (_gate)
         {
             if (_adapter == null)
                 throw new ObjectDisposedException(nameof(D3D12AdapterLease));
 
-            return D3D12DebugLayer.CreateDevice(d3d12, (IUnknown*)_adapter, options);
+            return operation((nint)_adapter);
         }
     }
 

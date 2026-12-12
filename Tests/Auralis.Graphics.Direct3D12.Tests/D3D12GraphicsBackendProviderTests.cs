@@ -145,6 +145,47 @@ public sealed class D3D12GraphicsBackendProviderTests
     }
 
     [Fact]
+    public void SeparateComputeQueueFeatureUsesTheMandatoryQueueStageBeforeOptionalQueries()
+    {
+        GraphicsDeviceOptions options = new()
+        {
+            Backend = GraphicsBackend.Direct3D12,
+            RequiredFeatures = GraphicsFeature.SeparateComputeQueue
+        };
+        List<string> stages = [];
+        D3D12FeatureSnapshot optional = CreateFeatureSnapshot();
+        D3D12FeatureSnapshot actual = D3D12CapabilityInitialization.Initialize(
+            options,
+            _ =>
+            {
+                stages.Add("required-query");
+                D3D12FeatureSnapshot requiredFeatures = CreateFeatureSnapshot() with
+                {
+                    QueueCapabilities = GraphicsQueueCapabilities.Graphics |
+                        GraphicsQueueCapabilities.Present |
+                        GraphicsQueueCapabilities.Compute
+                };
+                return new D3D12RequiredFeatureSnapshot(
+                    requiredFeatures,
+                    D3D12FeatureQueryMask.None,
+                    GraphicsQueueCapabilities.Compute);
+            },
+            (requested, required) =>
+            {
+                stages.Add("mandatory-validation");
+                D3D12GraphicsBackendProvider.ValidateRequiredCapabilities(requested, required.Features);
+            },
+            _ =>
+            {
+                stages.Add("optional-query");
+                return optional;
+            });
+
+        Assert.Equal(new[] { "required-query", "mandatory-validation", "optional-query" }, stages);
+        Assert.Equal(optional, actual);
+    }
+
+    [Fact]
     public void OptionalQueriesRunOnlyAfterMandatoryValidationSucceeds()
     {
         GraphicsDeviceOptions options = new()

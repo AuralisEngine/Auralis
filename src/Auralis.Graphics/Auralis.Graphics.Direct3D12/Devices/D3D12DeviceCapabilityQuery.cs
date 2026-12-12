@@ -108,8 +108,14 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             queried |= D3D12FeatureQueryMask.Options7;
         }
 
+        GraphicsQueueCapabilities requiredQueues = options.RequiredQueues;
+        if ((requiredFeatures & GraphicsFeature.SeparateComputeQueue) != 0)
+            requiredQueues |= GraphicsQueueCapabilities.Compute;
+        if ((requiredFeatures & GraphicsFeature.SeparateTransferQueue) != 0)
+            requiredQueues |= GraphicsQueueCapabilities.Copy;
+
         GraphicsQueueCapabilities queues = QueryRequiredQueueCapabilities(
-            device, options.RequiredQueues, out GraphicsQueueCapabilities checkedQueues);
+            device, requiredQueues, out GraphicsQueueCapabilities checkedQueues);
 
         D3D12FeatureSnapshot features = new(
             (uint)D3DFeatureLevel.Level110,

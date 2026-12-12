@@ -60,6 +60,49 @@ public sealed class D3D12AdapterLeaseTests
     }
 
     [Fact]
+    public void DisposalWaitsForAnAdapterOperationToFinishBeforeReleasingItsPointer()
+    {
+        const nint adapterPointer = (nint)0x5678;
+        int releaseCount = 0;
+        int loaderDisposeCount = 0;
+        using ManualResetEventSlim operationEntered = new();
+        using ManualResetEventSlim allowOperationToFinish = new();
+        D3D12AdapterLease lease = new(
+            adapterPointer,
+            _ => Interlocked.Increment(ref releaseCount),
+            () => Interlocked.Increment(ref loaderDisposeCount));
+
+        Task<nint> operation = Task.Factory.StartNew(
+            () => lease.ExecuteWithAdapter(pointer =>
+            {
+                operationEntered.Set();
+                allowOperationToFinish.Wait();
+                return pointer;
+            }),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.True(operationEntered.Wait(TimeSpan.FromSeconds(5)));
+        Task disposal = Task.Factory.StartNew(
+            lease.Dispose,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.False(disposal.Wait(TimeSpan.FromMilliseconds(100)));
+        Assert.Equal(0, Volatile.Read(ref releaseCount));
+
+        allowOperationToFinish.Set();
+        Assert.Equal(adapterPointer, operation.GetAwaiter().GetResult());
+        disposal.GetAwaiter().GetResult();
+
+        Assert.Equal(1, releaseCount);
+        Assert.Equal(1, loaderDisposeCount);
+        Assert.Throws<ObjectDisposedException>(() => lease.ExecuteWithAdapter(pointer => pointer));
+    }
+
+    [Fact]
     public void LoaderIsDisposedEvenWhenAdapterReleaseCallbackThrows()
     {
         int releaseCount = 0;
