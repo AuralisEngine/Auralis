@@ -148,10 +148,11 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             if (!TryQuery(device, D3D12Feature.FormatSupport, ref data,
                     $"ID3D12Device::CheckFeatureSupport(FORMAT_SUPPORT, {format})"))
                 continue;
-            if (data.Support1 == FormatSupport1.None && data.Support2 == FormatSupport2.None)
-                continue;
-
             bool asVertex = D3D12FormatMapper.SupportsAccelerationStructureVertex(format, features.RayTracingTier);
+            if (data.Support1 == FormatSupport1.None &&
+                data.Support2 == FormatSupport2.None &&
+                !asVertex)
+                continue;
             GraphicsFormatSupport support = D3D12FormatMapper.MapSupport(
                 format, data.Support1, data.Support2, asVertex);
             GraphicsSampleCountFlags samples = QuerySampleCounts(device, dxgiFormat);

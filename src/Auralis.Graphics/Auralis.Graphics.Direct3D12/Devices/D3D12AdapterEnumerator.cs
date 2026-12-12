@@ -387,6 +387,7 @@ internal static unsafe class D3D12AdapterEnumerator
 /// Owns one acquired IDXGIAdapter1 reference and the DXGI loader context that keeps its vtable valid.
 /// This is intentionally a reference type: copying an owning COM pointer value would duplicate ownership.
 /// </summary>
+[SupportedOSPlatform("windows10.0.10240")]
 internal sealed unsafe class D3D12AdapterLease : IDisposable
 {
     private readonly object _gate = new();
