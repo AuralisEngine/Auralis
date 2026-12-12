@@ -36,7 +36,7 @@ internal static class D3D12NativeTestPrerequisites
         return adapters.Span[0];
     }
 
-    internal static GraphicsAdapterInfo RequireHardwareAdapter()
+    internal static GraphicsAdapterInfo RequireNonSoftwareAdapter()
     {
         ReadOnlyMemory<GraphicsAdapterInfo> adapters = GetAvailableAdapters();
         for (int i = 0; i < adapters.Length; i++)

@@ -10,9 +10,9 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 public sealed class D3D12DeviceCreationIntegrationTests
 {
     [D3D12NativeFact]
-    public async Task WindowsProviderCreatesAndDisposesARealD3D12Device()
+    public async Task WindowsProviderCreatesAndDisposesADeviceOnANonSoftwareAdapter()
     {
-        GraphicsAdapterInfo selectedAdapter = D3D12NativeTestPrerequisites.RequireHardwareAdapter();
+        GraphicsAdapterInfo selectedAdapter = D3D12NativeTestPrerequisites.RequireNonSoftwareAdapter();
         D3D12GraphicsBackendProvider provider = new();
         using IGraphicsDevice device = await provider.CreateDeviceAsync(
             new GraphicsDeviceOptions
