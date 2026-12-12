@@ -128,11 +128,7 @@ internal static unsafe class D3D12AdapterEnumerator
         }
     }
 
-    /// <summary>
-    /// Reacquires a previously enumerated adapter by its stable DXGI LUID.
-    /// The returned lease owns exactly one adapter reference and keeps the DXGI loader alive
-    /// until that reference has been released.
-    /// </summary>
+    /// <summary>Reacquires a previously enumerated adapter by its stable DXGI LUID.</summary>
     public static D3D12AdapterLease AcquireAdapter(
         GraphicsAdapterId adapterId,
         D3D12Api d3d12,

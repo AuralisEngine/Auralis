@@ -37,7 +37,7 @@ public sealed class D3D12ComReferenceTests
     {
         List<nint> releases = [];
         Assert.Throws<InvalidOperationException>(() => ThrowWhileOwned((nint)0x4444, releases.Add));
-        Assert.Equal([(nint)0x4444], releases);
+        Assert.Equal(new[] { (nint)0x4444 }, releases);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class D3D12ComReferenceTests
     {
         List<nint> releases = [];
         Assert.Throws<OperationCanceledException>(() => CancelWhileOwned((nint)0x5555, releases.Add));
-        Assert.Equal([(nint)0x5555], releases);
+        Assert.Equal(new[] { (nint)0x5555 }, releases);
     }
 
     private static void AssertSingleRelease(nint pointer, bool disposeTwice = false)
@@ -55,7 +55,7 @@ public sealed class D3D12ComReferenceTests
         reference.Dispose();
         if (disposeTwice)
             reference.Dispose();
-        Assert.Equal([pointer], releases);
+        Assert.Equal(new[] { pointer }, releases);
     }
 
     private static void ThrowWhileOwned(nint pointer, Action<nint> release)
