@@ -7,6 +7,22 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 [SupportedOSPlatform("windows10.0.10240")]
 public sealed class D3D12DeviceCapabilityQueryTests
 {
+    [Theory]
+    [InlineData(false, FormatSupport1.None, FormatSupport2.None, true, true)]
+    [InlineData(false, FormatSupport1.None, FormatSupport2.None, false, false)]
+    [InlineData(true, FormatSupport1.None, FormatSupport2.None, false, false)]
+    [InlineData(true, FormatSupport1.ShaderLoad, FormatSupport2.None, false, true)]
+    public void DxRVertexFormatsRemainReportableWithoutGenericFormatSupport(
+        bool querySucceeded,
+        FormatSupport1 support1,
+        FormatSupport2 support2,
+        bool accelerationStructureVertex,
+        bool expected)
+    {
+        Assert.Equal(expected, D3D12DeviceCapabilityQuery.ShouldIncludeFormatCapability(
+            querySucceeded, support1, support2, accelerationStructureVertex));
+    }
+
     [Fact]
     public void ShaderModelNegotiationTriesVersionsInDescendingOrderAndReturnsTheRuntimeResult()
     {

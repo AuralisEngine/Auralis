@@ -144,14 +144,12 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         {
             if (!D3D12FormatMapper.TryGetDxgiFormat(format, out Format dxgiFormat))
                 continue;
-            FeatureDataFormatSupport data = new() { Format = dxgiFormat };
-            if (!TryQuery(device, D3D12Feature.FormatSupport, ref data,
-                    $"ID3D12Device::CheckFeatureSupport(FORMAT_SUPPORT, {format})"))
-                continue;
             bool asVertex = D3D12FormatMapper.SupportsAccelerationStructureVertex(format, features.RayTracingTier);
-            if (data.Support1 == FormatSupport1.None &&
-                data.Support2 == FormatSupport2.None &&
-                !asVertex)
+            FeatureDataFormatSupport data = new() { Format = dxgiFormat };
+            bool formatQuerySucceeded = TryQuery(device, D3D12Feature.FormatSupport, ref data,
+                $"ID3D12Device::CheckFeatureSupport(FORMAT_SUPPORT, {format})");
+            if (!ShouldIncludeFormatCapability(
+                    formatQuerySucceeded, data.Support1, data.Support2, asVertex))
                 continue;
             GraphicsFormatSupport support = D3D12FormatMapper.MapSupport(
                 format, data.Support1, data.Support2, asVertex);
@@ -302,6 +300,15 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         if (!TryQuery(device, feature, ref data, operation))
             throw new GraphicsException($"The D3D12 device did not answer required capability query '{operation}'.");
     }
+
+    internal static bool ShouldIncludeFormatCapability(
+        bool formatQuerySucceeded,
+        FormatSupport1 support1,
+        FormatSupport2 support2,
+        bool supportsAccelerationStructureVertex) =>
+        supportsAccelerationStructureVertex ||
+        (formatQuerySucceeded &&
+         (support1 != FormatSupport1.None || support2 != FormatSupport2.None));
 
     private static bool TryQuery<T>(ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
         where T : unmanaged
