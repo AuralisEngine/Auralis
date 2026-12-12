@@ -251,6 +251,7 @@ public sealed class D3D12AdapterEnumerationFlowTests
                     : DescriptionOverride(pointer, operation),
                 pointer =>
                 {
+                    TransferredLease = true;
                     return new D3D12AdapterLease(
                         pointer,
                         ReleaseReference,

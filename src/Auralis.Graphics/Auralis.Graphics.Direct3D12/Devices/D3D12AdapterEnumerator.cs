@@ -49,13 +49,19 @@ internal static unsafe class D3D12AdapterEnumerator
 #pragma warning disable CS0618
         DXGIApi? dxgi = DXGIApi.GetApi(DXSwapchainProvider.Win32);
 #pragma warning restore CS0618
-        D3D12Api? ownedD3D12 = existingD3D12 is null ? D3D12Api.GetApi() : null;
-        D3D12Api d3d12 = existingD3D12 ?? ownedD3D12!;
+        D3D12Api? ownedD3D12 = null;
+        D3D12Api? d3d12 = existingD3D12;
         IDXGIFactory1* factory = null;
         IDXGIFactory4* factory4 = null;
 
         try
         {
+            if (d3d12 is null)
+            {
+                ownedD3D12 = D3D12Api.GetApi();
+                d3d12 = ownedD3D12;
+            }
+
             factory = CreateFactory(dxgi);
             factory4 = TryGetFactory4(factory);
 
@@ -79,7 +85,7 @@ internal static unsafe class D3D12AdapterEnumerator
             };
 
             bool IsSupported(nint adapter, string operation) =>
-                IsD3D12Supported(d3d12, (IDXGIAdapter1*)adapter, operation);
+                IsD3D12Supported(d3d12!, (IDXGIAdapter1*)adapter, operation);
 
             D3D12AdapterDescriptor GetDescription(nint adapter, string operation)
             {
@@ -103,8 +109,7 @@ internal static unsafe class D3D12AdapterEnumerator
                 factory4Handle = 0;
                 Release((IDXGIFactory1*)factoryHandle);
                 factoryHandle = 0;
-                if (!ReferenceEquals(d3d12, existingD3D12))
-                    ownedD3D12?.Dispose();
+                ownedD3D12?.Dispose();
                 dxgi?.Dispose();
                 dxgi = null;
             }
@@ -130,8 +135,7 @@ internal static unsafe class D3D12AdapterEnumerator
         {
             Release(factory4);
             Release(factory);
-            if (!ReferenceEquals(d3d12, existingD3D12))
-                ownedD3D12?.Dispose();
+            ownedD3D12?.Dispose();
             dxgi?.Dispose();
             throw;
         }
@@ -200,6 +204,8 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
 {
     private DXGIApi? _dxgi;
     private nint _adapterHandle;
+    private readonly Action<nint>? _releaseAdapterOverride;
+    private readonly Action? _disposeLoaderOverride;
 
     internal D3D12AdapterLease(DXGIApi dxgi, IDXGIAdapter1* adapter)
     {
@@ -210,6 +216,18 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
         _adapterHandle = (nint)adapter;
     }
 
+    /// <summary>Test seam for verifying the same lease ownership transfer without loading DXGI.</summary>
+    internal D3D12AdapterLease(nint adapter, Action<nint> releaseAdapter, Action disposeLoader)
+    {
+        if (adapter == 0)
+            throw new ArgumentOutOfRangeException(nameof(adapter));
+        ArgumentNullException.ThrowIfNull(releaseAdapter);
+        ArgumentNullException.ThrowIfNull(disposeLoader);
+        _adapterHandle = adapter;
+        _releaseAdapterOverride = releaseAdapter;
+        _disposeLoaderOverride = disposeLoader;
+    }
+
     public IDXGIAdapter1* Adapter
     {
         get
@@ -217,7 +235,6 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
             nint handle = Volatile.Read(ref _adapterHandle);
             if (handle == 0)
                 throw new ObjectDisposedException(nameof(D3D12AdapterLease));
-
             return (IDXGIAdapter1*)handle;
         }
     }
@@ -225,10 +242,28 @@ internal sealed unsafe class D3D12AdapterLease : IDisposable
     public void Dispose()
     {
         nint handle = Interlocked.Exchange(ref _adapterHandle, 0);
-        if (handle != 0)
-            ((IUnknown*)handle)->Release();
-
         DXGIApi? dxgi = Interlocked.Exchange(ref _dxgi, null);
-        dxgi?.Dispose();
+        try
+        {
+            if (handle != 0)
+            {
+                if (_releaseAdapterOverride is not null)
+                    _releaseAdapterOverride(handle);
+                else
+                    ((IUnknown*)handle)->Release();
+            }
+        }
+        finally
+        {
+            try
+            {
+                dxgi?.Dispose();
+            }
+            finally
+            {
+                if (dxgi is null)
+                    _disposeLoaderOverride?.Invoke();
+            }
+        }
     }
 }
