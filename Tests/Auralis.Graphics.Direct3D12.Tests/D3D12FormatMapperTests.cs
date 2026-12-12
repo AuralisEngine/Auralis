@@ -123,6 +123,18 @@ public sealed class D3D12FormatMapperTests
     }
 
     [Fact]
+    public void D3D12SampleCountMapperNeverAdvertisesSixtyFour()
+    {
+        GraphicsSampleCountFlags flags = D3D12FormatMapper.MapSampleCounts(1 | 2 | 4 | 8 | 16 | 32 | 64);
+        Assert.Equal(
+            GraphicsSampleCountFlags.One | GraphicsSampleCountFlags.Two |
+            GraphicsSampleCountFlags.Four | GraphicsSampleCountFlags.Eight |
+            GraphicsSampleCountFlags.Sixteen | GraphicsSampleCountFlags.ThirtyTwo,
+            flags);
+        Assert.False(flags.HasFlag(GraphicsSampleCountFlags.SixtyFour));
+    }
+
+    [Fact]
     public void SampleCountBitsMapToCommonFlagsWithoutInventingCounts()
     {
         GraphicsSampleCountFlags flags = D3D12FormatMapper.MapSampleCounts(1 | 4 | 16);

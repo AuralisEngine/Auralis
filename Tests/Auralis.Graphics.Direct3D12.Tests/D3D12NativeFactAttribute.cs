@@ -48,7 +48,8 @@ internal static class D3D12NativeTestPrerequisites
             if (adapters.Span[i].Type != GraphicsAdapterType.Cpu)
                 return adapters.Span[i];
 
-        Assert.Skip("No non-software D3D12 adapter is available; this test requires a physical adapter.");
+        Assert.Skip(
+            "No non-software DXGI D3D12 adapter is available; this test verifies non-software adapter creation, not physical-GPU execution.");
         return default;
     }
 

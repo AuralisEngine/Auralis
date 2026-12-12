@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Direct3D12.Devices;
 using Auralis.Graphics.Devices;
@@ -9,6 +10,7 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 /// Managed tests for the lifecycle state machine. The numeric handle below is an opaque test token
 /// passed to FakeNativeApi; it is never cast to a COM pointer or dereferenced.
 /// </summary>
+[SupportedOSPlatform("windows10.0.10240")]
 public sealed class D3D12GraphicsDeviceHealthTests
 {
     private static readonly nint DeviceToken = (nint)0xD312;

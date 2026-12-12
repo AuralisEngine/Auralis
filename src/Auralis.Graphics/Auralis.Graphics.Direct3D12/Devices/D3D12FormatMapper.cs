@@ -174,7 +174,6 @@ internal static class D3D12FormatMapper
         if ((supportedSampleCounts & 8) != 0) result |= GraphicsSampleCountFlags.Eight;
         if ((supportedSampleCounts & 16) != 0) result |= GraphicsSampleCountFlags.Sixteen;
         if ((supportedSampleCounts & 32) != 0) result |= GraphicsSampleCountFlags.ThirtyTwo;
-        if ((supportedSampleCounts & 64) != 0) result |= GraphicsSampleCountFlags.SixtyFour;
         return result;
     }
 
