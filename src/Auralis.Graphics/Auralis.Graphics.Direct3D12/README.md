@@ -98,6 +98,23 @@ The common polygon-mode contract distinguishes `Fill`, `Line`, and `Point`. D3D1
 
 DXR triangle acceleration-structure vertex support follows `D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC`. Tier 1.0 supports R32G32_FLOAT, R32G32B32_FLOAT, R16G16_FLOAT, R16G16B16A16_FLOAT, R16G16_SNORM and R16G16B16A16_SNORM. Tier 1.1 adds R16G16B16A16_UNORM, R16G16_UNORM, R10G10B10A2_UNORM, R8G8B8A8_UNORM, R8G8_UNORM, R8G8B8A8_SNORM and R8G8_SNORM. This allow-list is independent of the input-assembler vertex-buffer capability bit; DXR support is not additionally gated on `FormatSupport1.IAVertexBuffer`. An allowed DXR format remains reportable even if the generic format-support query returns E_INVALIDARG or reports no other use bits. The common format-support result reports DXR geometry support separately from ordinary IA vertex-buffer use.
 
+
+### GPU virtual-address contract proposal
+
+The native values have different scopes and must not be collapsed into one common limit:
+
+- `MaxGPUVirtualAddressBitsPerResource` describes the address-width limit for an individual resource. It is the relevant native value for reserved resources.
+- `MaxGPUVirtualAddressBitsPerProcess` describes the process-wide GPU virtual-address space. It is the relevant native value for committed resources and aggregate address-space use.
+
+The current common `MaxBufferSizeInBytes` cannot express both constraints. The backend therefore keeps its conservative existing behavior and does not reinterpret that property. When both queried widths are valid, the existing projection uses the smaller width; when either value is unavailable or invalid, it reports zero (unknown). This avoids overstating a committed-resource limit or substituting a per-resource limit for a process-wide limit.
+
+A separate additive common-contract improvement should be considered in a dedicated API proposal, for example:
+
+- `MaxGpuVirtualAddressBitsPerResource`
+- `MaxGpuVirtualAddressBitsPerProcess`
+
+The values should be documented as address-width constraints, not as guaranteed allocatable byte counts. A bit width of `n` describes an addressable range of `2^n` bytes before other resource, heap, alignment, residency, and allocation constraints are applied. Reserved-resource sizing must respect the per-resource width; committed-resource and aggregate address-space planning must also respect the per-process width. This proposal is documentation only: neither the common contract nor its implementation is changed in these PRs.
+
 ## Shader and rendering boundaries
 
 The backend accepts compiled DXIL artifacts and rejects incompatible shader formats. It does not integrate a shader compiler or DXC. It does not implement render graphs, materials, renderer scheduling, scene rendering or reflection-based discovery.

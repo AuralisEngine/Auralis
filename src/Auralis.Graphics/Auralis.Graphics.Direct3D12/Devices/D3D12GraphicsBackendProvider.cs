@@ -54,8 +54,11 @@ public sealed unsafe class D3D12GraphicsBackendProvider : IGraphicsBackendProvid
 
             device = lease.CreateDevice(api, options.DebugOptions);
             cancellationToken.ThrowIfCancellationRequested();
-            D3D12FeatureSnapshot features = D3D12DeviceCapabilityQuery.QueryFeatures(device);
-            ValidateRequiredCapabilities(options, features);
+            D3D12FeatureSnapshot features = D3D12CapabilityInitialization.Initialize(
+                options,
+                requested => D3D12DeviceCapabilityQuery.QueryRequiredFeatures(device, requested),
+                (requested, required) => ValidateRequiredCapabilities(requested, required.Features),
+                required => D3D12DeviceCapabilityQuery.QueryOptionalFeatures(device, required));
             GraphicsDeviceCapabilities capabilities = D3D12DeviceCapabilityQuery.QueryCapabilities(device, features);
 
             GraphicsAdapterInfo logicalAdapter = selected with
@@ -79,15 +82,13 @@ public sealed unsafe class D3D12GraphicsBackendProvider : IGraphicsBackendProvid
             device = null;
             return ValueTask.FromResult<IGraphicsDevice>(graphicsDevice);
         }
-        catch
-        {
-            Release(device);
-            throw;
-        }
         finally
         {
-            lease?.Dispose();
-            api?.Dispose();
+            D3D12InitializationCleanup.Dispose(
+                (nint)device,
+                ReleaseDeviceReference,
+                lease,
+                api);
         }
     }
 
@@ -131,9 +132,9 @@ public sealed unsafe class D3D12GraphicsBackendProvider : IGraphicsBackendProvid
 
     private static GraphicsBackend BackendForError => GraphicsBackend.Direct3D12;
 
-    private static void Release(ID3D12Device* device)
+    private static void ReleaseDeviceReference(nint device)
     {
-        if (device != null)
+        if (device != 0)
             ((IUnknown*)device)->Release();
     }
 }

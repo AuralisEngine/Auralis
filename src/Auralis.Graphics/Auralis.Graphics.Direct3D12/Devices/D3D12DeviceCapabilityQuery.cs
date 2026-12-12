@@ -51,27 +51,139 @@ internal static unsafe class D3D12DeviceCapabilityQuery
 
     public static D3D12FeatureSnapshot QueryFeatures(ID3D12Device* device)
     {
+        GraphicsDeviceOptions options = new();
+        D3D12RequiredFeatureSnapshot required = QueryRequiredFeatures(device, options);
+        return QueryOptionalFeatures(device, required);
+    }
+
+    /// <summary>
+    /// Stage A: queries only the baseline, requested mandatory feature details, and requested logical
+    /// queue roles. Optional discovery is intentionally deferred until mandatory validation succeeds.
+    /// </summary>
+    public static D3D12RequiredFeatureSnapshot QueryRequiredFeatures(
+        ID3D12Device* device,
+        GraphicsDeviceOptions options)
+    {
+        if (device == null)
+            throw new ArgumentNullException(nameof(device));
+        ArgumentNullException.ThrowIfNull(options);
+
+        FeatureDataD3D12Options optionsData = default;
+        QueryRequired(device, D3D12Feature.D3D12Options, ref optionsData,
+            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS)");
+
+        D3D12FeatureQueryMask queried = D3D12FeatureQueryMask.None;
+        FeatureDataD3D12Options2 options2 = default;
+        FeatureDataD3D12Options5 options5 = default;
+        FeatureDataD3D12Options6 options6 = default;
+        FeatureDataD3D12Options7 options7 = default;
+        bool hasOptions2 = false;
+        bool hasOptions5 = false;
+        bool hasOptions6 = false;
+        bool hasOptions7 = false;
+
+        GraphicsFeature requiredFeatures = options.RequiredFeatures;
+        if ((requiredFeatures & GraphicsFeature.DepthBoundsTest) != 0)
+        {
+            hasOptions2 = TryQuery(device, D3D12Feature.D3D12Options2, ref options2,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS2)");
+            queried |= D3D12FeatureQueryMask.Options2;
+        }
+        if ((requiredFeatures & GraphicsFeature.RayTracing) != 0)
+        {
+            hasOptions5 = TryQuery(device, D3D12Feature.D3D12Options5, ref options5,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)");
+            queried |= D3D12FeatureQueryMask.Options5;
+        }
+        if ((requiredFeatures & GraphicsFeature.VariableRateShading) != 0)
+        {
+            hasOptions6 = TryQuery(device, D3D12Feature.D3D12Options6, ref options6,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS6)");
+            queried |= D3D12FeatureQueryMask.Options6;
+        }
+        if ((requiredFeatures & (GraphicsFeature.MeshShaders | GraphicsFeature.TaskShaders)) != 0)
+        {
+            hasOptions7 = TryQuery(device, D3D12Feature.D3D12Options7, ref options7,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS7)");
+            queried |= D3D12FeatureQueryMask.Options7;
+        }
+
+        GraphicsQueueCapabilities queues = QueryRequiredQueueCapabilities(
+            device, options.RequiredQueues, out GraphicsQueueCapabilities checkedQueues);
+
+        D3D12FeatureSnapshot features = new(
+            (uint)D3DFeatureLevel.Level110,
+            (uint)optionsData.ResourceBindingTier,
+            (uint)optionsData.TiledResourcesTier,
+            (uint)optionsData.ConservativeRasterizationTier,
+            hasOptions5 ? (uint)options5.RaytracingTier : 0,
+            hasOptions6 ? (uint)options6.VariableShadingRateTier : 0,
+            hasOptions7 ? (uint)options7.MeshShaderTier : 0,
+            optionsData.OutputMergerLogicOp,
+            hasOptions2 && options2.DepthBoundsTestSupported,
+            false,
+            0,
+            0,
+            0,
+            0,
+            queues);
+
+        return new D3D12RequiredFeatureSnapshot(features, queried, checkedQueues);
+    }
+
+    /// <summary>
+    /// Stage C: performs optional capability discovery after Stage B has validated every mandatory
+    /// feature, queue role, and descriptor-indexing subfeature.
+    /// </summary>
+    public static D3D12FeatureSnapshot QueryOptionalFeatures(
+        ID3D12Device* device,
+        in D3D12RequiredFeatureSnapshot required)
+    {
         if (device == null)
             throw new ArgumentNullException(nameof(device));
 
-        FeatureDataD3D12Options options = default;
-        QueryRequired(device, D3D12Feature.D3D12Options, ref options,
-            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS)");
+        D3D12FeatureSnapshot requiredFeatures = required.Features;
+        D3D12FeatureQueryMask queried = required.QueriedFeatureMask;
+
         FeatureDataD3D12Options2 options2 = default;
-        bool hasOptions2 = TryQuery(device, D3D12Feature.D3D12Options2, ref options2,
-            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS2)");
+        bool hasOptions2 = (queried & D3D12FeatureQueryMask.Options2) != 0
+            ? requiredFeatures.DepthBoundsTest
+            : TryQuery(device, D3D12Feature.D3D12Options2, ref options2,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS2)");
+        bool depthBoundsTest = (queried & D3D12FeatureQueryMask.Options2) != 0
+            ? requiredFeatures.DepthBoundsTest
+            : hasOptions2 && options2.DepthBoundsTestSupported;
+
         FeatureDataD3D12Options3 options3 = default;
         bool hasOptions3 = TryQuery(device, D3D12Feature.D3D12Options3, ref options3,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS3)");
+
         FeatureDataD3D12Options5 options5 = default;
-        bool hasOptions5 = TryQuery(device, D3D12Feature.D3D12Options5, ref options5,
-            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)");
+        bool hasOptions5 = (queried & D3D12FeatureQueryMask.Options5) != 0
+            ? true
+            : TryQuery(device, D3D12Feature.D3D12Options5, ref options5,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)");
+        uint rayTracingTier = (queried & D3D12FeatureQueryMask.Options5) != 0
+            ? requiredFeatures.RayTracingTier
+            : hasOptions5 ? (uint)options5.RaytracingTier : 0;
+
         FeatureDataD3D12Options6 options6 = default;
-        bool hasOptions6 = TryQuery(device, D3D12Feature.D3D12Options6, ref options6,
-            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS6)");
+        bool hasOptions6 = (queried & D3D12FeatureQueryMask.Options6) != 0
+            ? true
+            : TryQuery(device, D3D12Feature.D3D12Options6, ref options6,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS6)");
+        uint variableShadingRateTier = (queried & D3D12FeatureQueryMask.Options6) != 0
+            ? requiredFeatures.VariableShadingRateTier
+            : hasOptions6 ? (uint)options6.VariableShadingRateTier : 0;
+
         FeatureDataD3D12Options7 options7 = default;
-        bool hasOptions7 = TryQuery(device, D3D12Feature.D3D12Options7, ref options7,
-            "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS7)");
+        bool hasOptions7 = (queried & D3D12FeatureQueryMask.Options7) != 0
+            ? true
+            : TryQuery(device, D3D12Feature.D3D12Options7, ref options7,
+                "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS7)");
+        uint meshShaderTier = (queried & D3D12FeatureQueryMask.Options7) != 0
+            ? requiredFeatures.MeshShaderTier
+            : hasOptions7 ? (uint)options7.MeshShaderTier : 0;
 
         FeatureDataGpuVirtualAddressSupport virtualAddress = default;
         bool hasVirtualAddress = TryQuery(device, D3D12Feature.GpuVirtualAddressSupport, ref virtualAddress,
@@ -113,17 +225,19 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             },
             (D3DRootSignatureVersion)0);
 
-        GraphicsQueueCapabilities queues = QueryQueueCapabilities(device);
+        GraphicsQueueCapabilities queues = QueryRemainingQueueCapabilities(
+            device, required.CheckedQueueCapabilities, requiredFeatures.QueueCapabilities);
+
         return new D3D12FeatureSnapshot(
             highestFeatureLevel,
-            (uint)options.ResourceBindingTier,
-            (uint)options.TiledResourcesTier,
-            (uint)options.ConservativeRasterizationTier,
-            hasOptions5 ? (uint)options5.RaytracingTier : 0,
-            hasOptions6 ? (uint)options6.VariableShadingRateTier : 0,
-            hasOptions7 ? (uint)options7.MeshShaderTier : 0,
-            options.OutputMergerLogicOp,
-            hasOptions2 && options2.DepthBoundsTestSupported,
+            requiredFeatures.ResourceBindingTier,
+            requiredFeatures.TiledResourcesTier,
+            requiredFeatures.ConservativeRasterizationTier,
+            rayTracingTier,
+            variableShadingRateTier,
+            meshShaderTier,
+            requiredFeatures.LogicOperations,
+            depthBoundsTest,
             hasOptions3 && options3.CopyQueueTimestampQueriesSupported,
             hasVirtualAddress ? virtualAddress.MaxGPUVirtualAddressBitsPerResource : 0,
             hasVirtualAddress ? virtualAddress.MaxGPUVirtualAddressBitsPerProcess : 0,
@@ -168,57 +282,52 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             features.SupportedDescriptorIndexing);
     }
 
-    private static GraphicsQueueCapabilities QueryQueueCapabilities(ID3D12Device* device)
+    private static GraphicsQueueCapabilities QueryRequiredQueueCapabilities(
+        ID3D12Device* device,
+        GraphicsQueueCapabilities required,
+        out GraphicsQueueCapabilities checkedQueues)
     {
         GraphicsQueueCapabilities queues = GraphicsQueueCapabilities.None;
-        if (SupportsCommandListType(device, CommandListType.Direct))
-            queues |= GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present;
-        if (SupportsCommandListType(device, CommandListType.Compute))
-            queues |= GraphicsQueueCapabilities.Compute;
-        if (SupportsCommandListType(device, CommandListType.Copy))
-            queues |= GraphicsQueueCapabilities.Copy;
+        checkedQueues = GraphicsQueueCapabilities.None;
+
+        if ((required & (GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present)) != 0)
+        {
+            checkedQueues |= GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present;
+            if (SupportsCommandListType(device, CommandListType.Direct))
+                queues |= GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present;
+        }
+        if ((required & GraphicsQueueCapabilities.Compute) != 0)
+        {
+            checkedQueues |= GraphicsQueueCapabilities.Compute;
+            if (SupportsCommandListType(device, CommandListType.Compute))
+                queues |= GraphicsQueueCapabilities.Compute;
+        }
+        if ((required & GraphicsQueueCapabilities.Copy) != 0)
+        {
+            checkedQueues |= GraphicsQueueCapabilities.Copy;
+            if (SupportsCommandListType(device, CommandListType.Copy))
+                queues |= GraphicsQueueCapabilities.Copy;
+        }
+
         return queues;
     }
 
-    private static bool SupportsCommandListType(ID3D12Device* device, CommandListType type)
+    private static GraphicsQueueCapabilities QueryRemainingQueueCapabilities(
+        ID3D12Device* device,
+        GraphicsQueueCapabilities checkedQueues,
+        GraphicsQueueCapabilities supportedQueues)
     {
-        // COMMAND_QUEUE_PRIORITY reports priority support, not whether a queue of this type can
-        // actually be created. Probe native queue creation and immediately release the temporary
-        // queue. This establishes logical queue availability only; it does not prove a dedicated
-        // hardware engine or any asynchronous-concurrency guarantee.
-        CommandQueueDesc description = new(
-            type,
-            (int)CommandQueuePriority.Normal,
-            CommandQueueFlags.None,
-            nodeMask: 0);
-        Guid queueIid = ID3D12CommandQueue.Guid;
-        void* queue = null;
-        int result = device->CreateCommandQueue(&description, &queueIid, &queue);
-
-        if (result >= 0)
-        {
-            if (queue == null)
-                throw new GraphicsException(
-                    $"ID3D12Device::CreateCommandQueue({type}) succeeded without returning ID3D12CommandQueue.");
-
-            try
-            {
-                return true;
-            }
-            finally
-            {
-                ((IUnknown*)queue)->Release();
-            }
-        }
-
-        if (queue != null)
-            ((IUnknown*)queue)->Release();
-
-        if (result == EInvalidArg || result == DxgiErrorUnsupported)
-            return false;
-
-        D3D12HResult.ThrowIfFailed(result, $"ID3D12Device::CreateCommandQueue({type})");
-        return false;
+        GraphicsQueueCapabilities queues = supportedQueues;
+        if ((checkedQueues & (GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present)) == 0 &&
+            SupportsCommandListType(device, CommandListType.Direct))
+            queues |= GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present;
+        if ((checkedQueues & GraphicsQueueCapabilities.Compute) == 0 &&
+            SupportsCommandListType(device, CommandListType.Compute))
+            queues |= GraphicsQueueCapabilities.Compute;
+        if ((checkedQueues & GraphicsQueueCapabilities.Copy) == 0 &&
+            SupportsCommandListType(device, CommandListType.Copy))
+            queues |= GraphicsQueueCapabilities.Copy;
+        return queues;
     }
 
     private static GraphicsSampleCountFlags QuerySampleCounts(ID3D12Device* device, Format format)
