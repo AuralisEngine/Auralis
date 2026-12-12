@@ -92,7 +92,9 @@ public sealed class D3D12GraphicsDeviceHealthTests
                 device.Dispose();
         };
 
-        Assert.Equal(GraphicsDeviceStatus.Lost, device.Status);
+        // The Lost callback disposes reentrantly, so the Status getter observes the final state
+        // after PollDeviceHealth has drained both queued transitions.
+        Assert.Equal(GraphicsDeviceStatus.Disposed, device.Status);
 
         Assert.Equal(
             new[] { GraphicsDeviceStatus.Lost, GraphicsDeviceStatus.Disposed },

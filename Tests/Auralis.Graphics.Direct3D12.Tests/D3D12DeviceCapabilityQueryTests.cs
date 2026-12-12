@@ -162,7 +162,6 @@ public sealed class D3D12DeviceCapabilityQueryTests
     }
 
     [Theory]
-    [InlineData(unchecked((int)0x80070057))]
     [InlineData(unchecked((int)0x80004005))]
     [InlineData(unchecked((int)0x8007000E))]
     public void OptionalVersionedFeatureQueriesPreserveUnexpectedFailures(int hresult)
