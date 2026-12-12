@@ -85,25 +85,25 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         GraphicsFeature requiredFeatures = options.RequiredFeatures;
         if ((requiredFeatures & GraphicsFeature.DepthBoundsTest) != 0)
         {
-            hasOptions2 = TryQuery(device, D3D12Feature.D3D12Options2, ref options2,
+            hasOptions2 = TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options2, ref options2,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS2)");
             queried |= D3D12FeatureQueryMask.Options2;
         }
         if ((requiredFeatures & GraphicsFeature.RayTracing) != 0)
         {
-            hasOptions5 = TryQuery(device, D3D12Feature.D3D12Options5, ref options5,
+            hasOptions5 = TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options5, ref options5,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)");
             queried |= D3D12FeatureQueryMask.Options5;
         }
         if ((requiredFeatures & GraphicsFeature.VariableRateShading) != 0)
         {
-            hasOptions6 = TryQuery(device, D3D12Feature.D3D12Options6, ref options6,
+            hasOptions6 = TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options6, ref options6,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS6)");
             queried |= D3D12FeatureQueryMask.Options6;
         }
         if ((requiredFeatures & (GraphicsFeature.MeshShaders | GraphicsFeature.TaskShaders)) != 0)
         {
-            hasOptions7 = TryQuery(device, D3D12Feature.D3D12Options7, ref options7,
+            hasOptions7 = TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options7, ref options7,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS7)");
             queried |= D3D12FeatureQueryMask.Options7;
         }
@@ -154,20 +154,20 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         FeatureDataD3D12Options2 options2 = default;
         bool hasOptions2 = (queried & D3D12FeatureQueryMask.Options2) != 0
             ? requiredFeatures.DepthBoundsTest
-            : TryQuery(device, D3D12Feature.D3D12Options2, ref options2,
+            : TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options2, ref options2,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS2)");
         bool depthBoundsTest = (queried & D3D12FeatureQueryMask.Options2) != 0
             ? requiredFeatures.DepthBoundsTest
             : hasOptions2 && options2.DepthBoundsTestSupported;
 
         FeatureDataD3D12Options3 options3 = default;
-        bool hasOptions3 = TryQuery(device, D3D12Feature.D3D12Options3, ref options3,
+        bool hasOptions3 = TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options3, ref options3,
             "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS3)");
 
         FeatureDataD3D12Options5 options5 = default;
         bool hasOptions5 = (queried & D3D12FeatureQueryMask.Options5) != 0
             ? true
-            : TryQuery(device, D3D12Feature.D3D12Options5, ref options5,
+            : TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options5, ref options5,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS5)");
         uint rayTracingTier = (queried & D3D12FeatureQueryMask.Options5) != 0
             ? requiredFeatures.RayTracingTier
@@ -176,7 +176,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         FeatureDataD3D12Options6 options6 = default;
         bool hasOptions6 = (queried & D3D12FeatureQueryMask.Options6) != 0
             ? true
-            : TryQuery(device, D3D12Feature.D3D12Options6, ref options6,
+            : TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options6, ref options6,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS6)");
         uint variableShadingRateTier = (queried & D3D12FeatureQueryMask.Options6) != 0
             ? requiredFeatures.VariableShadingRateTier
@@ -185,7 +185,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         FeatureDataD3D12Options7 options7 = default;
         bool hasOptions7 = (queried & D3D12FeatureQueryMask.Options7) != 0
             ? true
-            : TryQuery(device, D3D12Feature.D3D12Options7, ref options7,
+            : TryQueryOptionalVersionedFeature(device, D3D12Feature.D3D12Options7, ref options7,
                 "ID3D12Device::CheckFeatureSupport(D3D12_OPTIONS7)");
         uint meshShaderTier = (queried & D3D12FeatureQueryMask.Options7) != 0
             ? requiredFeatures.MeshShaderTier
@@ -214,7 +214,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             candidate =>
             {
                 FeatureDataShaderModel data = new() { HighestShaderModel = candidate };
-                bool supported = TryQuery((ID3D12Device*)deviceHandle, D3D12Feature.ShaderModel, ref data,
+                bool supported = TryQueryVersionCandidate((ID3D12Device*)deviceHandle, D3D12Feature.ShaderModel, ref data,
                     $"ID3D12Device::CheckFeatureSupport(SHADER_MODEL {candidate})");
                 return (supported, data.HighestShaderModel);
             },
@@ -225,7 +225,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
             candidate =>
             {
                 FeatureDataRootSignature data = new() { HighestVersion = candidate };
-                bool supported = TryQuery((ID3D12Device*)deviceHandle, D3D12Feature.RootSignature, ref data,
+                bool supported = TryQueryVersionCandidate((ID3D12Device*)deviceHandle, D3D12Feature.RootSignature, ref data,
                     $"ID3D12Device::CheckFeatureSupport(ROOT_SIGNATURE {candidate})");
                 return (supported, data.HighestVersion);
             },
@@ -370,41 +370,55 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         if (queue != null)
             ((IUnknown*)queue)->Release();
 
-        if (result == EInvalidArg || result == DxgiErrorUnsupported)
+        if (IsQueueCreationUnsupported(result))
             return false;
 
         D3D12HResult.ThrowIfFailed(result, $"ID3D12Device::CreateCommandQueue({type})");
         return false;
     }
 
-    private static GraphicsSampleCountFlags QuerySampleCounts(ID3D12Device* device, Format format)
+    private static GraphicsSampleCountFlags QuerySampleCounts(ID3D12Device* device, Format format) =>
+        QuerySampleCounts(
+            sampleCount =>
+            {
+                FeatureDataMultisampleQualityLevels data = new()
+                {
+                    Format = format,
+                    SampleCount = sampleCount,
+                    Flags = MultisampleQualityLevelFlags.None
+                };
+                int result = device->CheckFeatureSupport(
+                    D3D12Feature.MultisampleQualityLevels, &data,
+                    (uint)sizeof(FeatureDataMultisampleQualityLevels));
+                return (result, data.NumQualityLevels);
+            },
+            format.ToString());
+
+    /// <summary>
+    /// Queries only valid D3D12 sample counts (1, 2, 4, 8, 16 and 32). A successful query with
+    /// zero quality levels means that format/sample pair is unsupported. Any failed HRESULT,
+    /// including E_INVALIDARG, indicates a malformed query or unexpected native failure and is
+    /// preserved rather than being treated as an unsupported pair.
+    /// </summary>
+    internal static GraphicsSampleCountFlags QuerySampleCounts(
+        Func<uint, (int Result, uint QualityLevelCount)> query,
+        string formatName)
     {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentException.ThrowIfNullOrWhiteSpace(formatName);
+
         uint supported = 0;
-        // Values above D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT are invalid and must never be queried.
         ReadOnlySpan<uint> candidates = [1, 2, 4, 8, 16, MaxMultisampleSampleCount];
         foreach (uint sampleCount in candidates)
         {
-            FeatureDataMultisampleQualityLevels data = new()
-            {
-                Format = format,
-                SampleCount = sampleCount,
-                Flags = MultisampleQualityLevelFlags.None
-            };
-            int result = device->CheckFeatureSupport(
-                D3D12Feature.MultisampleQualityLevels, &data,
-                (uint)sizeof(FeatureDataMultisampleQualityLevels));
-            if (result < 0)
-            {
-                // Only known unsupported-query results are treated as absence. E_FAIL and other
-                // unexpected native failures retain their HRESULT and operation diagnostics.
-                if (IsOptionalSampleCountQueryUnsupported(result))
-                    continue;
-                D3D12HResult.ThrowIfFailed(result,
-                    $"ID3D12Device::CheckFeatureSupport(MULTISAMPLE_QUALITY_LEVELS, {format}, {sampleCount})");
-            }
-            if (HasSampleQualityLevels(sampleCount, data.NumQualityLevels))
+            (int result, uint qualityLevels) = query(sampleCount);
+            D3D12HResult.ThrowIfFailed(
+                result,
+                $"ID3D12Device::CheckFeatureSupport(MULTISAMPLE_QUALITY_LEVELS, {formatName}, {sampleCount})");
+            if (HasSampleQualityLevels(sampleCount, qualityLevels))
                 supported |= sampleCount;
         }
+
         return D3D12FormatMapper.MapSampleCounts(supported);
     }
 
@@ -443,9 +457,6 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         return unsupportedValue;
     }
 
-    internal static bool IsOptionalSampleCountQueryUnsupported(int hresult) =>
-        hresult == EInvalidArg || hresult == DxgiErrorUnsupported;
-
     internal static bool HasSampleQualityLevels(uint sampleCount, uint qualityLevelCount) =>
         qualityLevelCount != 0 &&
         sampleCount is 1 or 2 or 4 or 8 or 16 or MaxMultisampleSampleCount;
@@ -453,8 +464,7 @@ internal static unsafe class D3D12DeviceCapabilityQuery
     private static void QueryRequired<T>(ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
         where T : unmanaged
     {
-        if (!TryQuery(device, feature, ref data, operation))
-            throw new GraphicsException($"The D3D12 device did not answer required capability query '{operation}'.");
+        _ = TryQuery(device, feature, ref data, operation);
     }
 
     internal static bool ShouldIncludeFormatCapability(
@@ -466,19 +476,68 @@ internal static unsafe class D3D12DeviceCapabilityQuery
         (formatQuerySucceeded &&
          (support1 != FormatSupport1.None || support2 != FormatSupport2.None));
 
+    internal enum QueryFailurePolicy
+    {
+        Strict,
+        OptionalVersionedFeature,
+        VersionCandidate
+    }
+
     private static bool TryQuery<T>(ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
+        where T : unmanaged =>
+        TryQueryWithPolicy(device, feature, ref data, operation, QueryFailurePolicy.Strict);
+
+    private static bool TryQueryOptionalVersionedFeature<T>(
+        ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
+        where T : unmanaged =>
+        TryQueryWithPolicy(device, feature, ref data, operation, QueryFailurePolicy.OptionalVersionedFeature);
+
+    private static bool TryQueryVersionCandidate<T>(
+        ID3D12Device* device, D3D12Feature feature, ref T data, string operation)
+        where T : unmanaged =>
+        TryQueryWithPolicy(device, feature, ref data, operation, QueryFailurePolicy.VersionCandidate);
+
+    private static bool TryQueryWithPolicy<T>(
+        ID3D12Device* device,
+        D3D12Feature feature,
+        ref T data,
+        string operation,
+        QueryFailurePolicy policy)
         where T : unmanaged
     {
-        T local = data;
-        int result = device->CheckFeatureSupport(feature, &local, (uint)sizeof(T));
-        if (result >= 0)
+        T nativeData = data;
+        int result = device->CheckFeatureSupport(feature, &nativeData, (uint)sizeof(T));
+        return TryCommitQueryResult(result, operation, nativeData, ref data, policy);
+    }
+
+    /// <summary>
+    /// Applies a CheckFeatureSupport HRESULT using a policy scoped to the exact query family.
+    /// E_INVALIDARG is accepted only for versioned optional structures and descending version
+    /// candidates, where the runtime uses it to indicate an unknown feature structure/version.
+    /// </summary>
+    internal static bool TryCommitQueryResult<T>(
+        int hresult,
+        string operation,
+        T nativeData,
+        ref T destination,
+        QueryFailurePolicy policy)
+        where T : unmanaged
+    {
+        if (hresult >= 0)
         {
-            data = local;
+            destination = nativeData;
             return true;
         }
-        if (result == EInvalidArg)
+
+        bool mayTreatAsUnsupported =
+            policy is QueryFailurePolicy.OptionalVersionedFeature or QueryFailurePolicy.VersionCandidate;
+        if (mayTreatAsUnsupported && hresult == EInvalidArg)
             return false;
-        D3D12HResult.ThrowIfFailed(result, operation);
+
+        D3D12HResult.ThrowIfFailed(hresult, operation);
         return false;
     }
+
+    internal static bool IsQueueCreationUnsupported(int hresult) =>
+        hresult == DxgiErrorUnsupported;
 }
