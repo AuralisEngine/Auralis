@@ -1,3 +1,4 @@
+using Auralis.Graphics.Abstractions;
 using Auralis.Graphics.Devices;
 
 namespace Auralis.Graphics.Direct3D12.Devices;
