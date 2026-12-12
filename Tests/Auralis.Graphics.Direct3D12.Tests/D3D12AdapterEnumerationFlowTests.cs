@@ -86,6 +86,28 @@ public sealed class D3D12AdapterEnumerationFlowTests
     }
 
     [Fact]
+    public void DuplicateLuidAdaptersAreSuppressedAndBothEnumerationReferencesAreReleased()
+    {
+        FakeNativeApi native = new();
+        native.AddHardware(0, (0, (nint)0x4141));
+        native.AddHardware(1, (0, (nint)0x4242));
+        native.AddHardware(2, (NotFound, 0));
+        D3D12AdapterDescriptor duplicate = Descriptor("Same adapter LUID", 0x4142);
+        native.Describe(0x4141, duplicate);
+        native.Describe(0x4242, duplicate);
+
+        using D3D12AdapterEnumerationOperations operations = native.CreateOperations();
+        ReadOnlyMemory<GraphicsAdapterInfo> adapters =
+            D3D12AdapterEnumerationFlow.Enumerate(operations, CancellationToken.None);
+
+        Assert.Single(adapters.ToArray());
+        operations.Dispose();
+        native.AssertReleasedExactlyOnce(0x4141);
+        native.AssertReleasedExactlyOnce(0x4242);
+        Assert.Equal(1, native.FactoryReleaseCount);
+    }
+
+    [Fact]
     public void NotFoundWithNonNullOutputReleasesTheOutputExactlyOnce()
     {
         FakeNativeApi native = new();
