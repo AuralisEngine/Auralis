@@ -68,6 +68,7 @@ public sealed class D3D12DebugLayerStateTests
         Assert.Contains("D3D12.GetDebugInterface(ID3D12Debug)", exception.Operation);
         Assert.Equal(unchecked((int)0x80004002), exception.HResultCode);
         Assert.Contains("80004002", exception.Message);
+        Assert.Equal(new[] { api.DebugPointer }, api.ReleasedPointers.ToArray());
     }
 
     [Fact]
@@ -82,7 +83,7 @@ public sealed class D3D12DebugLayerStateTests
         Assert.Contains("ID3D12Debug1", exception.Operation);
         Assert.Equal(1, api.EnableDebugCalls);
         Assert.Equal(0, api.EnableGpuValidationCalls);
-        Assert.Equal(new[] { api.DebugPointer }, api.ReleasedPointers.ToArray());
+        Assert.Equal(new[] { api.DebugPointer, api.GpuPointer }, api.ReleasedPointers.ToArray());
 
         api.GpuResult = 0;
         state.Configure(api, GraphicsDebugOptions.EnableGpuBasedValidation);
