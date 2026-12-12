@@ -29,7 +29,7 @@ The complete candidate analysis and the pinned Silk.NET API/COM ownership review
 **Direct3D 12**
 - `D3D12.CreateDevice(IUnknown*, D3DFeatureLevel, Guid*, void**)` for the null-output support probe.
 
-The generated `AdapterDesc1` supplies adapter description, vendor/device IDs, dedicated video memory, LUID and flags. The Auralis adapter ID is derived from the complete DXGI LUID and does not depend on display name or enumeration order.
+The generated `AdapterDesc1` supplies adapter description, vendor/device IDs, dedicated video memory, LUID and flags. The Auralis adapter ID is derived from both 32-bit halves of the complete DXGI LUID and does not depend on display name or enumeration order. A DXGI LUID is a system-context-local identifier; it is not a permanent physical-hardware identity guaranteed across Windows restarts, installations or system changes.
 
 ## Adapter discovery and provider
 
@@ -46,7 +46,7 @@ The enumerator:
 
 The adapter probe calls `D3D12.CreateDevice` with feature level 11.0 and a null output pointer. This is the native support-test form and does not create or retain a hidden logical device. Hardware adapters are preferred over WARP for default selection by the provider in D3D12-03.
 
-Optional Factory4/WARP discovery has genuine fallback behavior: when Factory4 is unavailable, the base Factory1 hardware/software enumeration remains usable. Expected end-of-enumeration and optional-interface-not-supported results are treated as absence. Unexpected HRESULTs retain the failed native operation and hexadecimal HRESULT.
+Optional Factory4/WARP discovery has genuine fallback behavior: when Factory4 is unavailable, the base Factory1 hardware enumeration remains usable. The adapter support probe treats every non-negative HRESULT (including the documented `S_FALSE` null-output result) as success and only `DXGI_ERROR_UNSUPPORTED` as an unsupported-adapter result. `E_INVALIDARG`, `E_NOINTERFACE` and other negative results retain the native failure operation and HRESULT; they are not silently reclassified as adapter absence. This is distinct from the optional Factory1-to-Factory4 `QueryInterface` call, where `E_NOINTERFACE` genuinely means that the optional interface is unavailable. `DXGI_ERROR_NOT_FOUND` enumeration termination is treated as absence.
 
 ## COM ownership and loader lifetime
 

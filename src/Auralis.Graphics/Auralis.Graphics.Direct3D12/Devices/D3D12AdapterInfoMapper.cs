@@ -61,6 +61,11 @@ internal static class D3D12AdapterInfoMapper
             ? GraphicsAdapterType.Cpu
             : GraphicsAdapterType.Unknown;
 
+    /// <summary>
+    /// Creates a backend-scoped identifier from both halves of the DXGI LUID.
+    /// DXGI LUIDs are system-context-local identifiers, not permanent physical-hardware
+    /// identities guaranteed across Windows restarts, installations or system changes.
+    /// </summary>
     public static GraphicsAdapterId CreateAdapterId(uint luidLowPart, int luidHighPart)
     {
         ulong luid = ((ulong)unchecked((uint)luidHighPart) << 32) | luidLowPart;
