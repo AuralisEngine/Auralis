@@ -1,6 +1,6 @@
 using System.Runtime.Versioning;
 using Auralis.Graphics.Direct3D12.Devices;
-using Silk.NET.Direct3D12;
+using Silk.NET.DXGI;
 using Xunit;
 
 namespace Auralis.Graphics.Direct3D12.Tests;
