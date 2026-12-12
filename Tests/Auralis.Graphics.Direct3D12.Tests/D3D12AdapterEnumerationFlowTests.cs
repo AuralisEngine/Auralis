@@ -15,7 +15,7 @@ public sealed class D3D12AdapterEnumerationFlowTests
     [Fact]
     public void NonD3D12HardwareAdapterIsReleasedAndSuccessfulEnumerationTerminates()
     {
-        FakeNativeApi native = new();
+        FakeNativeApi native = new() { HasWarp = true, WarpResult = (NotFound, 0) };
         native.AddHardware(0, (0, (nint)0x1010));
         native.AddHardware(1, (NotFound, 0));
         native.Describe(0x1010, Descriptor("Unsupported hardware", 1));
