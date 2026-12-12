@@ -8,7 +8,8 @@ namespace Auralis.Graphics.Direct3D12.Tests;
 /// <summary>Native integration fact; only the OS check is performed during discovery.</summary>
 public sealed class D3D12NativeFactAttribute : FactAttribute
 {
-    public D3D12NativeFactAttribute()
+    public D3D12NativeFactAttribute(string? sourceFilePath = null, int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
             Skip = "D3D12 native integration requires Windows 10 build 10240 or later.";
@@ -18,13 +19,15 @@ public sealed class D3D12NativeFactAttribute : FactAttribute
 /// <summary>WARP integration fact; the actual WARP prerequisite is checked during execution.</summary>
 public sealed class D3D12WarpFactAttribute : FactAttribute
 {
-    public D3D12WarpFactAttribute()
+    public D3D12WarpFactAttribute(string? sourceFilePath = null, int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
             Skip = "WARP integration requires Windows 10 build 10240 or later.";
     }
 }
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.10240")]
 internal static class D3D12NativeTestPrerequisites
 {
     internal static GraphicsAdapterInfo RequireAnyAdapter()
@@ -47,7 +50,7 @@ internal static class D3D12NativeTestPrerequisites
     internal static GraphicsAdapterInfo RequireWarpAdapter()
     {
         RequireWindowsAndRuntime();
-        if (!D3D12AdapterEnumerator.TryEnumerateWarpAdapter(out GraphicsAdapterInfo adapter, CancellationToken.None))
+        if (!D3D12AdapterEnumerator.TryEnumerateWarpAdapter(out GraphicsAdapterInfo adapter, TestContext.Current.CancellationToken))
             Assert.Skip("IDXGIFactory4::EnumWarpAdapter did not expose a D3D12-capable WARP adapter.");
         return adapter;
     }
@@ -55,7 +58,7 @@ internal static class D3D12NativeTestPrerequisites
     private static ReadOnlyMemory<GraphicsAdapterInfo> GetAvailableAdapters()
     {
         RequireWindowsAndRuntime();
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters = D3D12AdapterEnumerator.Enumerate(CancellationToken.None);
+        ReadOnlyMemory<GraphicsAdapterInfo> adapters = D3D12AdapterEnumerator.Enumerate(TestContext.Current.CancellationToken);
         if (adapters.IsEmpty)
             Assert.Skip("No DXGI adapter passed the D3D12 feature-level 11.0 support test.");
         return adapters;

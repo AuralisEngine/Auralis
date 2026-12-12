@@ -30,7 +30,7 @@ public sealed class D3D12GraphicsBackendProviderTests
     public void MissingRequiredDescriptorIndexingSubfeatureIsRejected()
     {
         GraphicsDescriptorIndexingCapabilities required = new(
-            PartiallyBound: false, UpdateUnusedWhilePending: false, VariableDescriptorCount: true,
+            PartiallyBound: true, UpdateUnusedWhilePending: false, VariableDescriptorCount: false,
             UniformBufferUpdateAfterBind: false, SampledImageUpdateAfterBind: false,
             StorageImageUpdateAfterBind: false, StorageBufferUpdateAfterBind: false, ZeroVariableDescriptorCount: false);
         GraphicsDeviceOptions options = new()
@@ -40,12 +40,12 @@ public sealed class D3D12GraphicsBackendProviderTests
             RequiredDescriptorIndexing = required
         };
         GraphicsDescriptorIndexingNotSupportedException exception = Assert.Throws<GraphicsDescriptorIndexingNotSupportedException>(
-            () => D3D12GraphicsBackendProvider.ValidateRequiredCapabilities(options, CreateFeatureSnapshot()));
-        Assert.True(exception.Missing.VariableDescriptorCount);
+            () => D3D12GraphicsBackendProvider.ValidateRequiredCapabilities(options, CreateFeatureSnapshot(resourceBindingTier: 2)));
+        Assert.True(exception.Missing.PartiallyBound);
     }
 
-    private static D3D12FeatureSnapshot CreateFeatureSnapshot() => new(
-        0xB000, 0, 0, 0, 0, 0, 0, false, false, false, 48, 48, 0x60, 0x1,
+    private static D3D12FeatureSnapshot CreateFeatureSnapshot(uint resourceBindingTier = 0) => new(
+        0xB000, resourceBindingTier, 0, 0, 0, 0, 0, false, false, false, 48, 48, 0x60, 0x1,
         GraphicsQueueCapabilities.Graphics | GraphicsQueueCapabilities.Present);
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class D3D12GraphicsBackendProviderTests
         D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(false, false, false));
         GraphicsBackendUnavailableException exception =
             await Assert.ThrowsAsync<GraphicsBackendUnavailableException>(async () =>
-                await provider.EnumerateAdaptersAsync());
+                await provider.EnumerateAdaptersAsync(TestContext.Current.CancellationToken));
         Assert.Equal(GraphicsBackend.Direct3D12, exception.Backend);
         Assert.Contains("only on Windows", exception.Message);
     }
@@ -89,7 +89,7 @@ public sealed class D3D12GraphicsBackendProviderTests
     {
         D3D12GraphicsBackendProvider provider = new(D3D12RuntimeAvailability.Evaluate(true, true, true));
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await provider.CreateDeviceAsync(new GraphicsDeviceOptions { Backend = GraphicsBackend.Vulkan }));
+            await provider.CreateDeviceAsync(new GraphicsDeviceOptions { Backend = GraphicsBackend.Vulkan }, TestContext.Current.CancellationToken));
     }
 
     [Fact]

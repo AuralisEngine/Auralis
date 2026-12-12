@@ -12,7 +12,7 @@ public sealed class D3D12AdapterEnumerationIntegrationTests
     public void WindowsEnumerationReturnsUniqueD3D12CapableAdapterIdentities()
     {
         D3D12NativeTestPrerequisites.RequireAnyAdapter();
-        ReadOnlyMemory<GraphicsAdapterInfo> adapters = D3D12AdapterEnumerator.Enumerate(CancellationToken.None);
+        ReadOnlyMemory<GraphicsAdapterInfo> adapters = D3D12AdapterEnumerator.Enumerate(TestContext.Current.CancellationToken);
         Assert.NotEmpty(adapters.ToArray());
 
         ReadOnlySpan<GraphicsAdapterInfo> span = adapters.Span;

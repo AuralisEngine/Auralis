@@ -20,7 +20,7 @@ public sealed class D3D12DeviceCreationIntegrationTests
                 Backend = GraphicsBackend.Direct3D12,
                 Adapter = selectedAdapter.Id,
                 RequiredQueues = GraphicsQueueCapabilities.Graphics
-            });
+            }, TestContext.Current.CancellationToken);
 
         Assert.IsType<D3D12GraphicsDevice>(device);
         Assert.Equal(GraphicsBackend.Direct3D12, device.Backend);
@@ -62,7 +62,7 @@ public sealed class D3D12DeviceCreationIntegrationTests
             Backend = GraphicsBackend.Direct3D12,
             Adapter = warp.Id,
             RequiredQueues = GraphicsQueueCapabilities.Graphics
-        });
+        }, TestContext.Current.CancellationToken);
 
         Assert.Equal(warp.Id, device.Adapter.Id);
         Assert.Equal(GraphicsDeviceStatus.Operational,
@@ -83,7 +83,7 @@ public sealed class D3D12DeviceCreationIntegrationTests
                     Backend = GraphicsBackend.Direct3D12,
                     Adapter = selectedAdapter.Id,
                     RequiredFeatures = GraphicsFeature.DeviceGroups
-                }));
+                }, TestContext.Current.CancellationToken));
 
         Assert.Contains("DeviceGroups", exception.Message);
     }
